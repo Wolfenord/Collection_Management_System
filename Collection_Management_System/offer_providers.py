@@ -6,9 +6,10 @@ them inline: title, condition, price, seller and a link to buy.
 
 Responsible-use guardrails (this is opt-in and off by default):
   * Gated behind the ``live_offers_enabled`` runtime setting (staff toggle).
-  * Only providers backed by an **official API** with the operator's own access
-    token are shipped (currently Discogs). API terms and rate limits apply — the
-    operator supplies their own credentials via runtime settings.
+  * Discogs, eBay and Booklooker use their **official APIs** and stay off until
+    the operator supplies their own credentials via runtime settings. API terms
+    and rate limits apply. AbeBooks/ZVAB read the public result pages and have
+    their own opt-in (``book_offers_enabled``).
   * Results are **cached** (see ``fetch_offers``) and the per-user call rate is
     throttled by the view, so the page can't be turned into a request cannon.
   * Every provider is fully defensive: any network/parse error yields ``[]`` and
@@ -18,13 +19,12 @@ Responsible-use guardrails (this is opt-in and off by default):
 
 Adding a platform = one :class:`OfferProvider` in :data:`OFFER_PROVIDERS`. Each
 receives a :class:`price_search.PriceQuery` and returns a list of :class:`Offer`.
-A book/antiquarian provider (ViaLibri-like) plugs in the same way once an API
-key or a maintained scraper is available.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import json
 import logging
@@ -193,25 +193,47 @@ def _discogs(query: PriceQuery, limit: int) -> list[Offer]:
     return offers
 
 
-# --- Booklooker (books): HTML scrape of the public ISBN/title results ---------
+# --- Booklooker (books): official REST API v2.0, operator-supplied key ---------
 #
-# ViaLibri-style real offers for books. Booklooker renders its results
-# server-side, so we can fetch and parse them without a browser. The parser is
-# deliberately structural-but-forgiving: each offer on the page carries exactly
-# one ``<span class='price'>…&euro;</span>``, preceded by its title, condition
-# and (optionally) a thumbnail — so we segment the page on the price markers and
-# read each offer's fields out of the segment that precedes it. Any layout
-# change simply yields fewer/zero offers (never an error), and the link-out card
-# to Booklooker remains as a fallback.
+# Docs: https://www.booklooker.de/pages/rest_api.php (interfaces ``authenticate``
+# and ``search``). The API key is exchanged for a token that expires after ten
+# minutes without a call. ``search`` is free for up to 50 calls per 10 minutes;
+# the view's result cache and per-user throttle keep us well below that in
+# normal use, and an exceeded quota simply yields no offers.
+#
+# The docs name every request parameter, but of the response only
+# ``DetailLinkUrl`` and the ``extraFields`` ("self-explanatory list"). The parser
+# therefore matches field names case-insensitively against a few candidates and
+# logs the names it received when title or price can't be found.
 
-_BL_PRICE = re.compile(r"<span class='price'>\s*([\d.]*\d,\d{2})\s*&nbsp;&euro;")
-_BL_TITLE = re.compile(r'<span class="articleTitleLink">(.*?)</span>', re.S)
-_BL_LINK = re.compile(r"href='(/B%C3%BCcher/[^']*?/id/[^']*)'")
-_BL_COND = re.compile(r'Zustand:\s*([^<\n]+)')
-_BL_IMG = re.compile(r"(https://images\.booklooker\.de/[^'\"]+?\.jpg)")
-_BL_HEADLINE = re.compile(r"<h3 class='seo-headline notranslate'>(.*?)</h3>", re.S)
-# Booklooker prints the year right after the publisher headline: "…</h3>, 1980."
-_BL_YEAR = re.compile(r'</h3>\s*,\s*(1[4-9]\d\d|20\d\d)')
+_BL_API = 'https://api.booklooker.de/2.0'
+_BL_MAX_RESULTS = 150            # documented maximum of ``limit``
+_BL_TOKEN_SECONDS = 9 * 60       # tokens expire after 10 idle minutes
+_BL_TOKEN_ERRORS = {'TOKEN_EXPIRED', 'TOKEN_UNKNOWN', 'TOKEN_MISSING'}
+
+_BL_CONDITIONS = {
+    '0': _('neu'),
+    '1': _('wie neu'),
+    '2': _('leichte Gebrauchsspuren'),
+    '3': _('deutliche Gebrauchsspuren'),
+    '4': _('stark abgenutzt'),
+}
+
+_BL_FIELDS = {
+    'title': ('title', 'titel'),
+    'price': ('price', 'preis'),
+    'author': ('author', 'autor'),
+    'publisher': ('publisher', 'verlag'),
+    'year': ('year', 'publishingyear', 'publicationyear', 'jahr'),
+    'binding': ('binding', 'einband'),
+    'condition': ('condition', 'zustand'),
+    'seller': ('sellername', 'seller', 'offerername', 'offerer'),
+    'cover': ('imageurl', 'coverurl', 'imagelinkurl', 'image', 'cover'),
+    'shipping': ('shippingprice', 'shippingcost', 'shippingcosts', 'shipping'),
+    'description': ('description', 'beschreibung'),
+    'url': ('detaillinkurl',),
+}
+
 _YEAR = re.compile(r'\b(1[4-9]\d\d|20\d\d)\b')
 
 
@@ -219,57 +241,146 @@ def _text(fragment: str) -> str:
     return html.unescape(re.sub(r'<[^>]+>', '', fragment or '')).strip()
 
 
-def _parse_booklooker(body: str, limit: int) -> list[Offer]:
-    if not body:
-        return []
-    offers: list[Offer] = []
-    prev = 0
-    for match in _BL_PRICE.finditer(body):
-        segment = body[prev:match.start()]
-        prev = match.end()
-        price = _to_decimal(match.group(1).replace('.', '').replace(',', '.'))
-        if price is None:
-            continue
-        titles = _BL_TITLE.findall(segment)
-        links = _BL_LINK.findall(segment)
-        conditions = _BL_COND.findall(segment)
-        images = _BL_IMG.findall(segment)
-        headlines = [_text(h) for h in _BL_HEADLINE.findall(segment)]
-        title = _text(titles[-1]) if titles else ''
-        if not title:
-            continue
-        # Booklooker lists author then publisher as two <h3 class="seo-headline">.
-        author = headlines[0] if headlines else ''
-        publisher = headlines[1] if len(headlines) > 1 else ''
-        year_match = _BL_YEAR.search(segment)
-        offers.append(Offer(
-            title=title,
-            price=price,
-            currency='EUR',
-            condition=_text(conditions[-1])[:60] if conditions else '',
-            seller='',
-            url=('https://www.booklooker.de' + links[-1]) if links else
-                'https://www.booklooker.de/',
-            cover=images[0] if images else '',
-            platform='Booklooker',
-            author=author[:120],
-            publisher=publisher[:120],
-            year=year_match.group(1) if year_match else '',
-            category=str(_('Buch')),
-        ))
-        if len(offers) >= limit:
-            break
-    return offers
+def _booklooker_key() -> str:
+    return (_setting('booklooker_api_key') or '').strip()
+
+
+def _booklooker_request(request: str | urllib.request.Request) -> tuple[bool, object]:
+    """One API call -> ``(ok, returnValue)``; ``(False, error code)`` on failure."""
+    try:
+        with urllib.request.urlopen(request, timeout=lookup_providers._http_timeout()) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        log.warning('Booklooker API request failed: %s', exc)
+        return False, ''
+    if not isinstance(payload, dict):
+        return False, ''
+    return payload.get('status') == 'OK', payload.get('returnValue')
+
+
+def _booklooker_cache_key(api_key: str) -> str:
+    # Bound to the key, so a changed key never reuses the previous one's token.
+    return 'booklooker:token:' + hashlib.sha256(api_key.encode()).hexdigest()[:16]
+
+
+def _booklooker_token(api_key: str) -> str:
+    from django.core.cache import cache
+    cache_key = _booklooker_cache_key(api_key)
+    token = cache.get(cache_key)
+    if token:
+        return token
+    ok, value = _booklooker_request(urllib.request.Request(
+        f'{_BL_API}/authenticate?{urlencode({"apiKey": api_key})}', data=b'', method='POST'))
+    if not ok or not isinstance(value, str) or not value:
+        log.warning('Booklooker authentication failed: %s', value or 'no answer')
+        return ''
+    cache.set(cache_key, value, _BL_TOKEN_SECONDS)
+    return value
 
 
 def _booklooker(query: PriceQuery, limit: int) -> list[Offer]:
+    from django.core.cache import cache
+    api_key = _booklooker_key()
+    if not api_key:
+        return []
+    params = {
+        'medium': 'book',
+        'limit': min(_BL_MAX_RESULTS, max(1, limit)),
+        'sortOrder': 'price',
+        'discardUnavailable': '1',
+        'extraFields': 'Condition',
+    }
     if query.isbn:
-        url = f'https://www.booklooker.de/B%C3%BCcher/Angebote/isbn={quote(query.isbn)}'
+        params['isbn'] = query.isbn
     elif query.q.strip():
-        url = f'https://www.booklooker.de/B%C3%BCcher/Angebote/titel={quote(query.q.strip())}'
+        params['title'] = query.q.strip()
     else:
         return []
-    return _parse_booklooker(lookup_providers._http_get_text(url), limit)
+
+    cache_key = _booklooker_cache_key(api_key)
+    for attempt in range(2):
+        token = _booklooker_token(api_key)
+        if not token:
+            return []
+        ok, value = _booklooker_request(
+            f'{_BL_API}/search?{urlencode({"token": token, **params})}')
+        if ok:
+            cache.set(cache_key, token, _BL_TOKEN_SECONDS)  # each call extends the token
+            return _parse_booklooker(value, limit)
+        if value in _BL_TOKEN_ERRORS and attempt == 0:
+            cache.delete(cache_key)  # expired early: authenticate once more
+            continue
+        log.warning('Booklooker search failed: %s', value or 'no answer')
+        break
+    return []
+
+
+def _booklooker_articles(value) -> list[dict]:
+    """The article dicts in a ``returnValue``, with or without wrapper objects."""
+    if isinstance(value, list):
+        return [article for entry in value for article in _booklooker_articles(entry)]
+    if isinstance(value, dict):
+        if any(str(key).lower() == 'detaillinkurl' for key in value):
+            return [value]
+        return [article for entry in value.values() for article in _booklooker_articles(entry)]
+    return []
+
+
+def _booklooker_price(raw) -> Decimal | None:
+    """Accept 2.7, "2.70", "2,70" and "1.234,50"."""
+    text = str(raw or '').strip()
+    if ',' in text:
+        text = text.replace('.', '').replace(',', '.')
+    price = _to_decimal(text)
+    return price if price is not None and price.is_finite() else None
+
+
+def _parse_booklooker(value, limit: int) -> list[Offer]:
+    offers: list[Offer] = []
+    for article in _booklooker_articles(value)[:limit]:
+        fields = {str(key).lower(): raw for key, raw in article.items()
+                  if isinstance(raw, (str, int, float))}
+
+        def get(name: str) -> str:
+            for candidate in _BL_FIELDS[name]:
+                text = _text(str(fields.get(candidate, '')))
+                if text:
+                    return text
+            return ''
+
+        title, price = get('title'), _booklooker_price(get('price'))
+        if not title or price is None:
+            log.warning('Booklooker article without title or price; fields received: %s',
+                        ', '.join(sorted(map(str, article))))
+        if not title:
+            continue
+        url, cover = get('url'), get('cover')
+        year = _YEAR.search(get('year'))
+        condition = get('condition')
+        shipping_cost = _booklooker_price(get('shipping'))
+        shipping = ''
+        if shipping_cost == 0:
+            shipping = str(_('kostenloser Versand'))
+        elif shipping_cost is not None:
+            shipping = f'zzgl. {shipping_cost:.2f} EUR Versand'
+        offers.append(Offer(
+            title=title[:150],
+            price=price,
+            currency='EUR',
+            condition=str(_BL_CONDITIONS.get(condition, condition))[:60],
+            seller=get('seller')[:120],
+            url=url if url.startswith(('https://', 'http://')) else 'https://www.booklooker.de/',
+            cover=cover if cover.startswith('https://') else '',
+            platform='Booklooker',
+            author=get('author')[:120],
+            publisher=get('publisher')[:120],
+            year=year.group(1) if year else '',
+            binding=get('binding')[:60],
+            description=get('description')[:280],
+            shipping=shipping,
+            category=str(_('Buch')),
+        ))
+    return offers
 
 
 # --- AbeBooks & ZVAB (antiquarian, used & new books, manuscripts) -------------
@@ -564,7 +675,7 @@ OFFER_PROVIDERS: list[OfferProvider] = [
     OfferProvider(key='discogs', label='Discogs', fetch=_discogs,
                   kinds=('music',), needs_setting='discogs_token'),
     OfferProvider(key='booklooker', label='Booklooker', fetch=_booklooker,
-                  kinds=('books',), needs_setting='book_offers_enabled'),
+                  kinds=('books',), needs_setting='booklooker_api_key'),
     OfferProvider(key='abebooks', label='AbeBooks', fetch=_abebooks,
                   kinds=('books',), needs_setting='book_offers_enabled'),
     OfferProvider(key='zvab', label='ZVAB', fetch=_zvab,
