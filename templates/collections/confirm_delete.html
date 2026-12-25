@@ -10,7 +10,7 @@
             <form method="post">
                 {% csrf_token %}
                 <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-danger">{% trans "Endgültig löschen" %}</button>
+                    <button type="submit" class="btn btn-danger">{% if submit_label %}{{ submit_label }}{% else %}{% trans "Endgültig löschen" %}{% endif %}</button>
                     <a href="{% url 'collection_detail' collection.pk %}" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
                 </div>
             </form>

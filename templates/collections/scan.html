@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% load static i18n %}
+{% block title %}{% trans "Scannen" %} · CMS{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-7">
+    <h1 class="h3">{% trans "Scannen" %}</h1>
+    <p class="text-muted">{% trans "Halte ein Etikett, einen Barcode oder eine ISBN vor die Kamera. Bekannte Gegenstände öffnen sich sofort, neue kannst du direkt anlegen." %}</p>
+
+    {% if code %}
+    <div class="card mb-3"><div class="card-body">
+        {% if matches %}
+        <h2 class="h6">{% blocktrans %}Mehrere Treffer für „{{ code }}“{% endblocktrans %}</h2>
+        {% include 'collections/_item_rows.html' with items=matches %}
+        {% else %}
+        <h2 class="h6">{% blocktrans %}„{{ code }}“ ist noch in keiner Sammlung.{% endblocktrans %}</h2>
+        {% if target %}
+        <a class="btn btn-primary" href="{% url 'quick_add' %}?collection={{ target.pk }}&code={{ code|urlencode }}">
+            <i class="bi bi-plus-lg"></i> {% blocktrans with name=target.name %}In „{{ name }}“ anlegen{% endblocktrans %}
+        </a>
+        {% endif %}
+        <a class="btn btn-outline-secondary" href="{% url 'price_search' %}?code={{ code|urlencode }}">{% trans "Preise suchen" %}</a>
+        {% endif %}
+    </div></div>
+    {% endif %}
+
+    <div class="card"><div class="card-body">
+        <div id="scanPage" data-find-url="{% url 'scan' %}" {% if not code %}data-autostart="1"{% endif %}>
+            <div id="scanRegion" style="width:100%"></div>
+            <div id="scanError" class="alert alert-warning mt-2 d-none small"></div>
+            <button type="button" class="btn btn-primary w-100 {% if not code %}d-none{% endif %}" id="scanAgain">
+                <i class="bi bi-upc-scan"></i> {% trans "Kamera starten" %}
+            </button>
+        </div>
+        <form method="get" class="mt-3">
+            <label class="form-label" for="scanCode">{% trans "Oder Code eintippen" %}</label>
+            <div class="input-group">
+                <input type="text" class="form-control" name="code" id="scanCode" value="{{ code }}" autocomplete="off" required>
+                <button type="submit" class="btn btn-outline-primary">{% trans "Suchen" %}</button>
+            </div>
+        </form>
+    </div></div>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/html5-qrcode/html5-qrcode.min.js' %}"></script>
+<script src="{% static 'js/scanner.js' %}"></script>
+{% endblock %}

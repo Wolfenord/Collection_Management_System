@@ -90,6 +90,8 @@ TEMPLATES = [
                 'Collection_Management_System.context_processors.site_config',
                 # Bell menu: notifications + overdue-loan count (lazy).
                 'Collection_Management_System.context_processors.notifications',
+                # Sidebar: the user's collections (lazy).
+                'Collection_Management_System.context_processors.navigation',
                 # {{ passkey_mdns_url }} when the site is opened via raw IP.
                 'Collection_Management_System.context_processors.passkey_hint',
             ],
@@ -314,7 +316,7 @@ SECURE_CSP = {
     'script-src': [CSP.SELF, CSP.NONCE],
     'style-src': [CSP.SELF, CSP.UNSAFE_INLINE],  # style="" attrs + Bootstrap JS
     'img-src': [
-        CSP.SELF, 'data:',
+        CSP.SELF, 'data:', 'blob:',  # blob: preview of a photo before upload
         'https://covers.openlibrary.org', 'https://books.google.com',
         'https://books.googleusercontent.com', 'https://portal.dnb.de',
         'https://coverartarchive.org', 'https://archive.org', 'https://*.archive.org',

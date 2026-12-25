@@ -37,14 +37,58 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    // Uploads can take a while on a phone: show progress and ignore double taps.
+    // (Runs after the handlers above, so a declined confirmation is respected.)
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (e.defaultPrevented || form.method !== 'post') return;
+        if (form.dataset.sending) { e.preventDefault(); return; }
+        form.dataset.sending = '1';
+        const button = e.submitter;
+        if (button && button.classList.contains('btn')) {
+            const spinner = document.createElement('span');
+            spinner.className = 'spinner-border spinner-border-sm me-1';
+            spinner.setAttribute('data-sending', '');
+            button.prepend(spinner);
+        }
+    });
+    // Coming back with the browser's back button restores the page as it was.
+    window.addEventListener('pageshow', function (e) {
+        if (!e.persisted) return;
+        document.querySelectorAll('form[data-sending]').forEach(function (f) { delete f.dataset.sending; });
+        document.querySelectorAll('span[data-sending]').forEach(function (s) { s.remove(); });
+    });
+
+    // "/" jumps to the search field, as long as nobody is typing.
+    document.addEventListener('keydown', function (e) {
+        const search = document.getElementById('globalSearch');
+        if (e.key !== '/' || !search || !search.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+        e.preventDefault();
+        search.focus();
+    });
+
+    // The service worker keeps visited pages for offline use. Signing out
+    // removes them, so the next person on this device cannot open them.
+    const logout = document.getElementById('logoutForm');
+    if (logout && window.caches) {
+        logout.addEventListener('submit', function () {
+            caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); });
+        });
+    }
+
     // Copy-to-clipboard buttons: <button data-copy="https://…">
     document.querySelectorAll('[data-copy]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             const text = btn.getAttribute('data-copy');
             navigator.clipboard.writeText(text).then(function () {
-                const original = btn.innerHTML;
-                btn.innerHTML = '<i class="bi bi-check-lg"></i> ' + gettext('Kopiert!');
-                setTimeout(function () { btn.innerHTML = original; }, 1500);
+                // A toast, because the button may sit in a menu that just closed.
+                const toast = document.createElement('div');
+                toast.className = 'copy-toast';
+                toast.setAttribute('role', 'status');
+                toast.textContent = gettext('Kopiert!');
+                document.body.appendChild(toast);
+                setTimeout(function () { toast.remove(); }, 1800);
             });
         });
     });

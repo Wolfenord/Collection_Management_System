@@ -18,11 +18,31 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.utils.translation import gettext_lazy as _
 
 from . import lookup_providers
-from .models import FieldType, Item, ItemAsset
+from .models import FieldType, Item, ItemAsset, title_key
 
 FILE_TYPES = {FieldType.IMAGE, FieldType.FILE}
 NUMERIC_TYPES = {FieldType.NUMBER, FieldType.YEAR, FieldType.DECIMAL, FieldType.PRICE}
 ITEM_TYPE_KEY = '__item_type'
+
+
+class _UploadedFile:
+    """What the file widget shows for a stored upload: its name, not its path."""
+
+    def __init__(self, stored):
+        self.url = stored.url
+        self.name = stored.name.rsplit('/', 1)[-1]
+
+    def __str__(self):
+        return self.name
+
+
+class UploadInput(forms.ClearableFileInput):
+    initial_text = _('Aktuell')
+    input_text = _('Ersetzen durch')
+    clear_checkbox_label = _('Entfernen')
+
+    def format_value(self, value):
+        return _UploadedFile(value) if self.is_initial(value) else None
 
 
 def _to_jsonable(value):
@@ -76,7 +96,8 @@ def build_form_field(fd, *, required: bool) -> forms.Field:
         choices = [(c, c) for c in cfg.get('choices', [])]
         if t == FieldType.MULTICHOICE:
             return forms.MultipleChoiceField(choices=choices,
-                                             widget=forms.SelectMultiple(attrs={'class': 'form-select'}), **common)
+                                             widget=forms.CheckboxSelectMultiple(
+                                                 attrs={'class': 'form-check-input'}), **common)
         return forms.ChoiceField(choices=[('', '---------')] + choices,
                                  widget=forms.Select(attrs={'class': 'form-select'}), **common)
     if t == FieldType.ISBN:
@@ -91,12 +112,12 @@ def build_form_field(fd, *, required: bool) -> forms.Field:
     if t == FieldType.EMAIL:
         return forms.EmailField(widget=forms.EmailInput(attrs={'class': 'form-control'}), **common)
     if t == FieldType.IMAGE:
-        return forms.ImageField(widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*',
-                                                                       'data-capture': 'image'}),
+        return forms.ImageField(widget=UploadInput(attrs={'class': 'form-control', 'accept': 'image/*',
+                                                         'data-capture': 'image'}),
                                 **common)
     if t == FieldType.FILE:
-        return forms.FileField(widget=forms.ClearableFileInput(attrs={'class': 'form-control',
-                                                                      'data-capture': 'file'}), **common)
+        return forms.FileField(widget=UploadInput(attrs={'class': 'form-control',
+                                                        'data-capture': 'file'}), **common)
 
     # Default: short text.
     return forms.CharField(max_length=cfg.get('max_length') or 255,
@@ -118,7 +139,7 @@ class DynamicItemForm(forms.Form):
         item_types = collection.item_types.all()
         if item_types:
             self.fields[ITEM_TYPE_KEY] = forms.ModelChoiceField(
-                queryset=item_types, required=False, label=_('Art'),
+                queryset=item_types, required=False, label=_('Art'), empty_label=_('Ohne Art'),
                 widget=forms.Select(attrs={'class': 'form-select'}),
                 initial=(instance.item_type_id if instance else None),
             )
@@ -132,6 +153,33 @@ class DynamicItemForm(forms.Form):
                     self.initial[fd.key] = asset.file
             elif fd.key in values and values[fd.key] not in (None, ''):
                 self.initial[fd.key] = values[fd.key]
+
+        self.suggestions = self._add_suggestions()
+
+    def _add_suggestions(self) -> dict[str, list[str]]:
+        """Offer values used before (author, publisher, shelf, …) while typing.
+
+        Returns ``{datalist id: values}`` for the template. The title is left
+        out: it is different for every item.
+        """
+        main_key = title_key(self.field_defs)
+        keys = [fd.key for fd in self.field_defs
+                if fd.field_type == FieldType.TEXT and fd.key != main_key]
+        if not keys:
+            return {}
+        seen = {key: {} for key in keys}  # dicts keep "most recently used" order
+        for values in self.collection.items.values_list('values', flat=True)[:1000]:
+            for key in keys:
+                value = (values or {}).get(key)
+                if isinstance(value, str) and value and len(seen[key]) < 100:
+                    seen[key].setdefault(value)
+        suggestions = {}
+        for key, values in seen.items():
+            if values:
+                list_id = f'suggest-{key}'
+                self.fields[key].widget.attrs['list'] = list_id
+                suggestions[list_id] = list(values)
+        return suggestions
 
     def clean(self):
         cleaned = super().clean()

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
-        <h1 class="h3 mb-1"><i class="bi bi-tags"></i> {% trans "Preissuche & Preisvergleich" %}</h1>
+        <h1 class="h3 mb-1">{% trans "Preissuche & Preisvergleich" %}</h1>
         <p class="text-muted mb-0">
             {% trans "Durchsuche viele Kaufplattformen auf einmal: Preisvergleichsdienste, Gebrauchtmarktplätze und Shops – vorbefüllt mit deiner Suche und deinen Filtern." %}
         </p>
@@ -22,6 +22,10 @@
             {{ form.code }}
             <div class="form-text">{{ form.code.help_text }}</div>
         </div>
+        <div class="col-12">
+            <details class="more mb-0" {% if form.filters_active %}open{% endif %}>
+                <summary>{% trans "Filter und Sortierung" %}</summary>
+                <div class="more-body"><div class="row g-3">
         <div class="col-md-3 col-6">
             <label class="form-label" for="{{ form.kind.id_for_label }}">{{ form.kind.label }}</label>
             {{ form.kind }}
@@ -49,6 +53,9 @@
         <div class="col-md-2 col-6">
             <label class="form-label" for="{{ form.sort.id_for_label }}">{{ form.sort.label }}</label>
             {{ form.sort }}
+        </div>
+                </div></div>
+            </details>
         </div>
         <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
             <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> {% trans "Suchen" %}</button>
@@ -92,7 +99,7 @@
     </div>
     {% endif %}
     <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle mb-0" id="offersTable">
+        <table class="table table-hover align-middle mb-0 table-stack" id="offersTable">
             <thead class="table-light">
                 <tr>
                     <th>{% trans "Angebot" %}</th>
@@ -119,15 +126,15 @@
                             </div>
                         </div>
                     </td>
-                    <td class="small">
+                    <td class="small" data-label="{% trans 'Zustand' %}">
                         {{ offer.condition|default:"—" }}
                         {% if offer.shipping %}<div class="text-muted" style="font-size:.75rem"><i class="bi bi-truck"></i> {{ offer.shipping }}</div>{% endif %}
                     </td>
-                    <td class="text-end text-nowrap fw-semibold">{{ offer.price_display|default:"—" }}</td>
-                    <td class="small">
+                    <td class="text-end text-nowrap fw-semibold" data-label="{% trans 'Preis' %}">{{ offer.price_display|default:"—" }}</td>
+                    <td class="small" data-label="{% trans 'Händler' %}">
                         {% if offer.seller %}<span class="fw-semibold">{{ offer.seller }}</span>{% else %}<span class="fw-semibold">{{ offer.platform }}</span>{% endif %}
                     </td>
-                    <td class="text-end">
+                    <td class="text-end table-stack-actions">
                         <div class="d-inline-flex flex-column align-items-end gap-1">
                             <a href="{{ offer.url }}" target="_blank" rel="noopener noreferrer nofollow"
                                class="btn btn-sm btn-outline-primary text-nowrap">

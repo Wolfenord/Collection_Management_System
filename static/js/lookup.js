@@ -54,6 +54,15 @@
             const el = form.querySelector('[name="' + key + '"]');
             if (!el) return false;
             if (el.type === 'file') return false; // can't set file inputs from JS
+            const group = form.querySelectorAll('input[type="checkbox"][name="' + key + '"]');
+            if (el.type === 'checkbox' && el.value !== 'on') { // multiple choice
+                const wanted = [].concat(value).map(String);
+                let hit = false;
+                group.forEach(function (box) {
+                    if (wanted.indexOf(box.value) !== -1) { box.checked = true; hit = true; }
+                });
+                return hit;
+            }
             if (el.tagName === 'SELECT') {
                 const opt = Array.from(el.options).find(function (o) { return o.value === String(value); });
                 if (opt) { el.value = opt.value; } else { return false; }
@@ -232,6 +241,8 @@
         });
         // A scan into the top bar (scanner.js dispatches cms:scanned) auto-runs.
         searchInput.addEventListener('cms:scanned', run);
+
+        if (searchInput.hasAttribute('data-autorun')) { run(); return; }
 
         setStatus('<i class="bi bi-magic"></i> ' +
             interpolate(gettext('Tipp: Titel/Name oder Code (ISBN/EAN) eingeben oder scannen – die Felder werden automatisch aus %(provider)s befüllt.'),

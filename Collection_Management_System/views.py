@@ -3,13 +3,13 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 import json
 import logging
 import os
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from django.http import (FileResponse, HttpResponse, HttpResponseBadRequest, JsonResponse,
@@ -18,6 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
 
@@ -27,10 +28,10 @@ from .dynamic_forms import DynamicItemForm
 from .filters import ItemFilterForm
 from .forms import CollectionForm, FieldDefinitionForm, ItemTypeForm, ShareForm, SiteSettingsForm
 from .models import (GALLERY_KEY, Collection, CollectionShare, FieldDefinition, FieldType,
-                     Item, ItemAsset, ItemType, Loan, Notification, SavedView)
-from .rendering import item_row
+                     Item, ItemAsset, ItemType, Loan, Notification, SavedView, title_key)
+from .rendering import LOCATION_KEYS, item_row, item_summary
 from .runtime_settings import get_setting, get_setting_for
-from .services import collections_for_user, create_default_fields
+from .services import attach_covers, collections_for_user, create_default_fields, editable_collections
 
 # Field types that can't be edited inline in the items table (they need the full
 # form: file pickers, multi-select). Everything else is a single-value input.
@@ -56,9 +57,27 @@ def _get_collection_for(user, pk, *, need_edit=False) -> Collection:
     return collection
 
 
+def _gallery_prefetch():
+    """Loads gallery photos as ``item.gallery_photos`` (see ``item_summary``)."""
+    return Prefetch('assets', to_attr='gallery_photos',
+                    queryset=ItemAsset.objects.filter(field_key=GALLERY_KEY).order_by('uploaded_at'))
+
+
+def _redirect_to_list(request, collection):
+    """Back to the item list the user came from, including filters, sorting and
+    page (posted as ``return_qs`` — only ever used as a query string)."""
+    querystring = QueryDict(request.POST.get('return_qs') or '').urlencode()
+    url = reverse('collection_detail', args=[collection.pk])
+    return redirect(f'{url}?{querystring}' if querystring else url)
+
+
+def _redirect_to_tab(collection, tab):
+    """Back to the collection with the given tab (fields/types) open."""
+    return redirect(reverse('collection_detail', args=[collection.pk]) + f'#{tab}')
+
+
 @login_required
 def dashboard(request):
-    from django.db.models import Prefetch
     collections = list(
         collections_for_user(request.user)
         # Aggregates bypass the default manager, so exclude the trash explicitly.
@@ -83,7 +102,16 @@ def dashboard(request):
     )
     for loan in open_loans:
         loan.overdue = loan.is_overdue
+        loan.can_edit = loan.item.collection.user_permission(request.user) in ('owner', 'edit')
+    fields_of = {c.pk: list(c.fields.all()) for c in collections}
+    recent = list(Item.objects.filter(collection__in=collections)
+                  .select_related('collection', 'item_type')
+                  .prefetch_related(_gallery_prefetch())[:6])
+    for item in recent:
+        item.summary = item_summary(item, fields_of[item.collection_id])
+    attach_covers(collections)
     context = {
+        'recent_items': recent,
         'collections': collections,
         'owned_count': len(owned),
         'shared_count': len(shared),
@@ -119,8 +147,12 @@ def global_search(request):
             item_hits = list(
                 Item.objects.filter(searchable)
                 .select_related('collection', 'item_type')
+                .prefetch_related(_gallery_prefetch())
                 .order_by('collection__name', '-created_at')[:get_setting('global_search_max_items')]
             )
+            fields_of = {c.pk: list(c.fields.all()) for c in collections}
+            for item in item_hits:
+                item.summary = item_summary(item, fields_of[item.collection_id])
 
     return render(request, 'collections/search.html', {
         'query': query,
@@ -131,8 +163,9 @@ def global_search(request):
 
 @login_required
 def collection_list(request):
-    collections = collections_for_user(request.user).annotate(
-        item_count=Count('items', filter=Q(items__deleted_at__isnull=True)))
+    collections = list(collections_for_user(request.user).annotate(
+        item_count=Count('items', filter=Q(items__deleted_at__isnull=True))).prefetch_related('fields'))
+    attach_covers(collections)
     return render(request, 'collections/collection_list.html', {'collections': collections})
 
 
@@ -198,6 +231,60 @@ def _column_headers(request, fields, sort, descending):
     return headers
 
 
+VIEW_MODES = ('cards', 'table')
+# How many filled fields a table row shows on phones before the detail page.
+_PHONE_CELLS = 4
+# Column types that are hidden in the table until the user ticks them.
+_BULKY_TYPES = {FieldType.TEXTAREA, FieldType.URL}
+
+
+def _view_mode(request, collection, fields) -> str:
+    """Cards or table: the user's last choice for this collection, else cards
+    as soon as the collection has pictures to show."""
+    chosen = request.session.get('view_modes', {})
+    requested = request.GET.get('view')
+    if requested in VIEW_MODES:
+        if chosen.get(str(collection.pk)) != requested:
+            request.session['view_modes'] = {**chosen, str(collection.pk): requested}
+        return requested
+    if chosen.get(str(collection.pk)) in VIEW_MODES:
+        return chosen[str(collection.pk)]
+    image_keys = [f.key for f in fields if f.field_type == FieldType.IMAGE] + [GALLERY_KEY]
+    has_images = ItemAsset.objects.filter(
+        item__collection=collection, item__deleted_at__isnull=True, field_key__in=image_keys).exists()
+    return 'cards' if has_images else 'table'
+
+
+def _filter_chips(request, filter_form) -> list[dict]:
+    """One removable chip per active filter: label, value and the URL without it."""
+    if not filter_form.is_bound or not filter_form.is_valid():
+        return []
+    chips = []
+    for name, value in filter_form.cleaned_data.items():
+        if value in (None, '', []):
+            continue
+        params = request.GET.copy()
+        params.pop(name, None)
+        params.pop('page', None)
+        choices = dict(getattr(filter_form.fields[name], 'choices', None) or {}) if name.startswith('f_') else {}
+        chips.append({'label': filter_form.fields[name].label,
+                      'value': choices.get(value, value), 'url': '?' + params.urlencode()})
+    return chips
+
+
+def _undo_ids(request, collection) -> list[str]:
+    """Items just moved to the trash (offered once with an undo button)."""
+    undo = request.session.get('undo_trash') or {}
+    if undo.get('collection') != str(collection.pk):
+        return []
+    del request.session['undo_trash']
+    return undo.get('items', [])
+
+
+def _remember_undo(request, collection, ids) -> None:
+    request.session['undo_trash'] = {'collection': str(collection.pk), 'items': [str(i) for i in ids]}
+
+
 @login_required
 def collection_detail(request, pk):
     collection = _get_collection_for(request.user, pk)
@@ -211,7 +298,8 @@ def collection_detail(request, pk):
         field.inline_editable = field.field_type not in INLINE_NONEDITABLE_TYPES
 
     filter_form = ItemFilterForm(request.GET or None, collection=collection)
-    items_qs = filter_form.apply(collection.items.select_related('item_type'))
+    items_qs = filter_form.apply(
+        collection.items.select_related('item_type').prefetch_related(_gallery_prefetch()))
     items_qs, sort, descending = _apply_sort(request, items_qs, fields)
     # Quick page-size override (?per_page=) on top of the profile/site setting.
     try:
@@ -222,31 +310,59 @@ def collection_detail(request, pk):
     page_obj = paginator.get_page(request.GET.get('page'))
     # Pair each cell with its field so the template can render data-labels
     # (needed for the stacked card layout of the items table on phones).
-    rows = [
-        {'item': item, 'cells': [
-            {'field': fd, 'cell': cell, 'raw': (item.values or {}).get(fd.key)}
-            for fd, cell in zip(fields, item_row(item, fields))
-        ]}
-        for item in page_obj
-    ]
+    rows = []
+    lent_ids = set(Loan.objects.filter(item__in=[i.pk for i in page_obj], returned_at__isnull=True)
+                   .values_list('item_id', flat=True))
+    main_key = title_key(fields)
+    used_keys = {main_key}
+    for item in page_obj:
+        cells, filled = [], 0
+        for fd, cell in zip(fields, item_row(item, fields)):
+            is_empty = cell.kind == 'empty'
+            if not is_empty:
+                used_keys.add(fd.key)
+                # Text that needs a line of its own never makes the short list.
+                bulky = fd.field_type in _BULKY_TYPES
+                filled += not bulky
+            cells.append({
+                'field': fd, 'cell': cell, 'raw': (item.values or {}).get(fd.key),
+                'is_title': fd.key == main_key,
+                # On phones only the first few filled fields are listed.
+                'phone_hidden': is_empty or bulky or filled > _PHONE_CELLS,
+            })
+        rows.append({'item': item, 'cells': cells, 'summary': item_summary(item, fields),
+                     'lent': item.pk in lent_ids})
+    item_types = list(collection.item_types.all())
+    # Until the user picks columns, leave out bulky and completely empty ones.
+    default_hidden = [f.key for f in fields
+                      if rows and (f.field_type in _BULKY_TYPES or f.key not in used_keys)]
+    if not item_types:
+        default_hidden.append('type')
+    can_edit = permission in ('owner', 'edit')
 
     context = {
         'collection': collection,
         'fields': fields,
-        'item_types': collection.item_types.all(),
+        'item_types': item_types,
         'rows': rows,
+        'view_mode': _view_mode(request, collection, fields),
+        'default_hidden': default_hidden,
+        'filter_chips': _filter_chips(request, filter_form),
+        'undo_ids': _undo_ids(request, collection) if can_edit else [],
         'item_count': collection.items.count(),
         'result_count': paginator.count,
         'page_obj': page_obj,
         'page_range': paginator.get_elided_page_range(page_obj.number, on_each_side=2, on_ends=1),
         'columns': _column_headers(request, fields, sort, descending),
+        'sort': sort,
+        'sort_desc': descending,
         'per_page': per_page,
         'per_page_options': (25, 50, 100),
         'filter_form': filter_form,
         'active_filters': filter_form.active_count,
         'share_url': request.build_absolute_uri(),
         'permission': permission,
-        'can_edit': permission in ('owner', 'edit'),
+        'can_edit': can_edit,
         'lookup_provider_label': lookup_providers.provider_for(collection).label,
         'saved_views': collection.saved_views.all(),
         'current_querystring': request.GET.urlencode(),
@@ -399,7 +515,11 @@ def notification_open(request, pk):
 @require_POST
 def notifications_read_all(request):
     request.user.notifications.filter(read_at__isnull=True).update(read_at=timezone.now())
-    return redirect(request.POST.get('next') or 'dashboard')
+    next_url = request.POST.get('next') or ''
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        next_url = 'dashboard'
+    return redirect(next_url)
 
 
 # --- Field (column) management -------------------------------------------------
@@ -414,7 +534,7 @@ def field_create(request, pk):
             logger.info('Field "%s" (%s) created in collection %s by %s',
                         fd.label, fd.field_type, collection.pk, _who(request))
             messages.success(request, _('Feld hinzugefügt.'))
-            return redirect('collection_detail', pk=collection.pk)
+            return _redirect_to_tab(collection, 'fields')
     else:
         form = FieldDefinitionForm(collection=collection)
     return render(request, 'collections/field_form.html',
@@ -430,7 +550,7 @@ def field_edit(request, pk, field_pk):
         if form.is_valid():
             form.save()
             messages.success(request, _('Feld aktualisiert.'))
-            return redirect('collection_detail', pk=collection.pk)
+            return _redirect_to_tab(collection, 'fields')
     else:
         form = FieldDefinitionForm(instance=field, collection=collection)
     return render(request, 'collections/field_form.html',
@@ -475,7 +595,7 @@ def field_delete(request, pk, field_pk):
         logger.info('Field "%s" deleted from collection %s by %s',
                     label, collection.pk, _who(request))
         messages.success(request, _('Feld „%(label)s“ und zugehörige Daten wurden entfernt.') % {'label': label})
-        return redirect('collection_detail', pk=collection.pk)
+        return _redirect_to_tab(collection, 'fields')
     return render(request, 'collections/confirm_delete.html', {
         'collection': collection, 'object_label': _('Feld „%(label)s“') % {'label': field.label},
         'warning': _('Alle in diesem Feld gespeicherten Werte werden bei allen Gegenständen gelöscht.'),
@@ -492,7 +612,7 @@ def type_create(request, pk):
         if form.is_valid():
             form.save()
             messages.success(request, _('Art hinzugefügt.'))
-            return redirect('collection_detail', pk=collection.pk)
+            return _redirect_to_tab(collection, 'types')
     else:
         form = ItemTypeForm(collection=collection)
     return render(request, 'collections/type_form.html',
@@ -509,7 +629,7 @@ def type_edit(request, pk, type_pk):
         if form.is_valid():
             form.save()
             messages.success(request, _('Art aktualisiert.'))
-            return redirect('collection_detail', pk=collection.pk)
+            return _redirect_to_tab(collection, 'types')
     else:
         form = ItemTypeForm(collection=collection, instance=item_type)
     return render(request, 'collections/type_form.html',
@@ -527,7 +647,7 @@ def type_delete(request, pk, type_pk):
         logger.info('Item type "%s" deleted from collection %s by %s',
                     name, collection.pk, _who(request))
         messages.success(request, _('Art „%(name)s“ wurde entfernt.') % {'name': name})
-        return redirect('collection_detail', pk=collection.pk)
+        return _redirect_to_tab(collection, 'types')
     count = collection.items.filter(item_type=item_type).count()
     return render(request, 'collections/confirm_delete.html', {
         'collection': collection, 'object_label': _('Art „%(name)s“') % {'name': item_type.name},
@@ -711,14 +831,14 @@ def _find_duplicate(collection, provider, query, exclude=None):
         if isinstance(value, str) and (lookup_providers._digits(value) or value) == normalised:
             return {
                 'url': reverse('item_detail', args=[collection.pk, item_id]),
-                'name': (values or {}).get('name') or str(item_id)[:8],
+                'name': str(Item(pk=item_id, collection=collection, values=values or {})),
             }
     return None
 
 
 # --- Saved views (named filter/sort states) --------------------------------------
 
-_SAVED_VIEW_DROP_PARAMS = ('page',)
+_SAVED_VIEW_DROP_PARAMS = ('page', 'view')
 
 
 @login_required
@@ -833,21 +953,30 @@ def item_create(request, pk):
             # Pre-fill the just-used "Art" so a batch of the same kind is quick.
             if 'save_and_new' in request.POST:
                 messages.success(request, _('Gegenstand hinzugefügt. Weiter mit dem nächsten.'))
+                # The location usually stays the same while working along a shelf.
+                keep = {'item_type': item.item_type_id or ''}
+                keep.update((key, (item.values or {}).get(key)) for key in LOCATION_KEYS)
+                keep = {key: value for key, value in keep.items() if value}
                 url = reverse('item_create', args=[collection.pk])
-                if item.item_type_id:
-                    url += f'?item_type={item.item_type_id}'
-                return redirect(url)
-            messages.success(request, _('Gegenstand hinzugefügt.'))
+                return redirect(f'{url}?{urlencode(keep)}' if keep else url)
+            messages.success(request, _('„%(item)s“ hinzugefügt.') % {'item': item})
             return redirect('collection_detail', pk=collection.pk)
     else:
         initial = {}
         preset_type = request.GET.get('item_type')
         if preset_type:
             initial['__item_type'] = preset_type
+        kept = [f for f in collection.fields.all()
+                if f.key in LOCATION_KEYS and f.field_type in (FieldType.TEXT, FieldType.CHOICE)
+                and request.GET.get(f.key)]
+        initial.update((f.key, request.GET[f.key]) for f in kept)
         form = DynamicItemForm(collection=collection, initial=initial or None)
     return render(request, 'collections/item_form.html',
                   {'form': form, 'collection': collection, 'title': _('Neuer Gegenstand'),
                    'save_and_new': True,
+                   'other_collections': editable_collections(request.user).exclude(pk=collection.pk),
+                   # A code from the scan page starts the auto-fill right away.
+                   'scanned_code': (request.GET.get('code') or '').strip()[:64],
                    **_lookup_context(collection, form)})
 
 
@@ -978,6 +1107,11 @@ def item_return(request, pk, item_pk):
         loan.save(update_fields=['returned_at'])
         logger.info('Item %s returned by %s', item.pk, _who(request))
         messages.success(request, _('Rückgabe vermerkt.'))
+    # Lists of loans post ``next`` so several returns can be ticked off in a row.
+    next_url = request.POST.get('next') or ''
+    if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                       require_https=request.is_secure()):
+        return redirect(next_url)
     return redirect('item_detail', pk=collection.pk, item_pk=item.pk)
 
 
@@ -987,12 +1121,14 @@ def collection_loans(request, pk):
     collection = _get_collection_for(request.user, pk)
     loans = (Loan.objects.filter(item__collection=collection, item__deleted_at__isnull=True)
              .select_related('item', 'item__item_type'))
-    permission = collection.user_permission(request.user)
+    can_edit = collection.user_permission(request.user) in ('owner', 'edit')
+    loans = list(loans)
+    for loan in loans:
+        loan.can_edit = can_edit
     return render(request, 'collections/loans.html', {
         'collection': collection,
         'open_loans': [loan for loan in loans if loan.returned_at is None],
         'closed_loans': [loan for loan in loans if loan.returned_at is not None][:50],
-        'can_edit': permission in ('owner', 'edit'),
     })
 
 
@@ -1043,31 +1179,108 @@ def item_find(request, pk):
         messages.error(request, _('Kein Code übergeben.'))
         return redirect('collection_detail', pk=collection.pk)
 
-    match = re.search(r'/items/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})',
-                      code.lower())
-    if match and collection.items.filter(pk=match.group(1)).exists():
-        return redirect('item_detail', pk=collection.pk, item_pk=match.group(1))
-
-    if re.fullmatch(r'[0-9a-f]{12}', code.lower()):
-        for item_id in collection.items.values_list('id', flat=True):
-            if item_id.hex[:12] == code.lower():
-                return redirect('item_detail', pk=collection.pk, item_pk=item_id)
-
-    code_digits = lookup_providers._digits(code)
-    matches = []
-    for item_id, values in collection.items.values_list('id', 'values'):
-        for value in (values or {}).values():
-            if isinstance(value, str) and value and (
-                    value == code or (code_digits and lookup_providers._digits(value) == code_digits)):
-                matches.append(item_id)
-                break
+    matches = _items_with_code(collection.items.all(), code)
     if len(matches) == 1:
-        return redirect('item_detail', pk=collection.pk, item_pk=matches[0])
+        return redirect('item_detail', pk=collection.pk, item_pk=matches[0].pk)
     if matches:
         messages.info(request, _('Mehrere Treffer für „%(code)s“ – Liste wurde gefiltert.') % {'code': code})
         return redirect(reverse('collection_detail', args=[collection.pk]) + '?' + urlencode({'q': code}))
     messages.warning(request, _('Kein Gegenstand mit Code „%(code)s“ gefunden.') % {'code': code})
     return redirect('collection_detail', pk=collection.pk)
+
+
+def _items_with_code(items, code) -> list[Item]:
+    """Resolve a scanned code to items of the given queryset: an item-QR payload
+    or label barcode is unique, a stored value (ISBN, EAN, …) may match several."""
+    match = re.search(r'/items/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})',
+                      code.lower())
+    if match and (item := items.filter(pk=match.group(1)).first()):
+        return [item]
+
+    if re.fullmatch(r'[0-9a-f]{12}', code.lower()):
+        for item in items:
+            if item.pk.hex[:12] == code.lower():
+                return [item]
+
+    code_digits = lookup_providers._digits(code)
+    return [
+        item for item in items
+        if any(isinstance(value, str) and value and (
+                   value == code or (code_digits and lookup_providers._digits(value) == code_digits))
+               for value in (item.values or {}).values())
+    ]
+
+
+# --- Shortcuts across all collections ------------------------------------------------
+
+def _preferred_collection(user, collection_pk=None) -> Collection | None:
+    """Where a new item most likely belongs: the collection the user is looking
+    at, else the one they last added something to, else their first one."""
+    editable = editable_collections(user)
+    if collection_pk:
+        try:
+            current = editable.filter(pk=uuid.UUID(collection_pk)).first()
+        except ValueError:
+            current = None
+        if current:
+            return current
+    last = (Item.objects.filter(created_by=user, collection__in=editable)
+            .select_related('collection').first())
+    return last.collection if last else editable.first()
+
+
+@login_required
+def quick_add(request):
+    """The global "+" button: straight to the item form of the most likely
+    collection (it can be switched there)."""
+    collection = _preferred_collection(request.user, request.GET.get('collection'))
+    if collection is None:
+        messages.info(request, _('Lege zuerst eine Sammlung an – danach kannst du Gegenstände hinzufügen.'))
+        return redirect('collection_create')
+    code = (request.GET.get('code') or '').strip()
+    url = reverse('item_create', args=[collection.pk])
+    return redirect(f'{url}?{urlencode({"code": code})}' if code else url)
+
+
+@login_required
+def scan(request):
+    """Scan (or type) a code and open the matching item, whatever collection it
+    is in. Unknown codes can be added as a new item in one tap."""
+    code = (request.GET.get('code') or '').strip()
+    matches = []
+    if code:
+        collections = list(collections_for_user(request.user).prefetch_related('fields'))
+        matches = _items_with_code(
+            Item.objects.filter(collection__in=collections).select_related('collection', 'item_type'), code)
+        if len(matches) == 1:
+            return redirect('item_detail', pk=matches[0].collection_id, item_pk=matches[0].pk)
+        fields_of = {c.pk: list(c.fields.all()) for c in collections}
+        for item in matches:
+            item.summary = item_summary(item, fields_of[item.collection_id])
+    return render(request, 'collections/scan.html', {
+        'code': code, 'matches': matches,
+        'target': _preferred_collection(request.user, request.GET.get('collection')),
+    })
+
+
+@login_required
+def loans_overview(request):
+    """Everything that is currently lent out, across all collections."""
+    loans = list(Loan.objects.filter(item__collection__in=collections_for_user(request.user),
+                                     item__deleted_at__isnull=True)
+                 .select_related('item', 'item__item_type', 'item__collection'))
+    permissions = {}
+    for loan in loans:
+        collection = loan.item.collection
+        if collection.pk not in permissions:
+            permissions[collection.pk] = collection.user_permission(request.user)
+        loan.can_edit = permissions[collection.pk] in ('owner', 'edit')
+    open_loans = [loan for loan in loans if loan.returned_at is None]
+    open_loans.sort(key=lambda loan: (not loan.is_overdue, loan.due_at or date.max, loan.lent_at))
+    return render(request, 'collections/loans.html', {
+        'open_loans': open_loans,
+        'closed_loans': [loan for loan in loans if loan.returned_at is not None][:50],
+    })
 
 
 @login_required
@@ -1083,15 +1296,27 @@ def item_detail(request, pk, item_pk):
              .order_by('created_at').first())
     older = (collection.items.filter(created_at__lt=item.created_at)
              .order_by('-created_at').first())
+    gallery = list(item.assets.filter(field_key=GALLERY_KEY).order_by('uploaded_at'))
+    item.gallery_photos = gallery
+    # People this user lent to before: name suggestions incl. their contact.
+    borrowers = {}
+    for name, contact in (Loan.objects.filter(item__collection__owner=request.user)
+                          .order_by('-lent_at').values_list('borrower', 'borrower_contact')[:200]):
+        borrowers[name] = borrowers.get(name) or contact
     return render(request, 'collections/item_detail.html', {
         'collection': collection, 'item': item, 'pairs': pairs,
+        'filled_pairs': [p for p in pairs if p[1].kind != 'empty'],
+        'empty_pairs': [p for p in pairs if p[1].kind == 'empty'],
+        'summary': item_summary(item, fields),
+        'borrowers': borrowers,
+        'suggested_due': timezone.localdate() + timedelta(days=get_setting('loan_overdue_days')),
         'can_edit': permission in ('owner', 'edit'),
         'loan': item.active_loan,
         'past_loans': item.loans.filter(returned_at__isnull=False)[:10],
         'newer_item': newer,
         'older_item': older,
         'today': timezone.localdate(),
-        'gallery': item.assets.filter(field_key=GALLERY_KEY).order_by('uploaded_at'),
+        'gallery': gallery,
     })
 
 
@@ -1113,6 +1338,7 @@ def items_bulk(request, pk):
     if not count:
         messages.info(request, _('Keine Gegenstände ausgewählt.'))
     elif action == 'delete':
+        _remember_undo(request, collection, items.values_list('pk', flat=True))
         items.update(deleted_at=timezone.now())
         logger.info('Bulk trashed %s items in collection %s by %s',
                     count, collection.pk, _who(request))
@@ -1130,7 +1356,7 @@ def items_bulk(request, pk):
             messages.success(request, _('Art bei %(count)s Gegenständen entfernt.') % {'count': count})
     else:
         messages.error(request, _('Unbekannte Aktion.'))
-    return redirect('collection_detail', pk=collection.pk)
+    return _redirect_to_list(request, collection)
 
 
 @login_required
@@ -1179,6 +1405,7 @@ def item_delete(request, pk, item_pk):
     item = get_object_or_404(Item, pk=item_pk, collection=collection)
     if request.method == 'POST':
         item.soft_delete()
+        _remember_undo(request, collection, [item.pk])
         logger.info('Item %s trashed in collection %s by %s',
                     item.pk, collection.pk, _who(request))
         messages.success(request, _('Gegenstand in den Papierkorb verschoben.'))
@@ -1187,6 +1414,7 @@ def item_delete(request, pk, item_pk):
         'collection': collection, 'object_label': _('Gegenstand „%(item)s“') % {'item': item},
         'warning': _('Der Gegenstand wandert in den Papierkorb und wird nach Ablauf der '
                      'Aufbewahrungsfrist endgültig gelöscht.'),
+        'submit_label': _('In den Papierkorb'),
     })
 
 
@@ -1194,7 +1422,6 @@ def item_delete(request, pk, item_pk):
 
 def _purge_expired_trash(collection) -> int:
     """Really delete trashed items older than the configured retention."""
-    from datetime import timedelta
     cutoff = timezone.now() - timedelta(days=get_setting('trash_retention_days'))
     expired = Item.all_objects.filter(collection=collection, deleted_at__lt=cutoff)
     count = 0
@@ -1227,6 +1454,23 @@ def item_restore(request, pk, item_pk):
     item.restore()
     messages.success(request, _('Gegenstand „%(item)s“ wiederhergestellt.') % {'item': item})
     return redirect('collection_trash', pk=collection.pk)
+
+
+@login_required
+@require_POST
+def items_undo_delete(request, pk):
+    """Undo button shown right after deleting: restore exactly those items."""
+    collection = _get_collection_for(request.user, pk, need_edit=True)
+    ids = []
+    for raw in request.POST.getlist('items'):
+        try:
+            ids.append(uuid.UUID(raw))
+        except ValueError:
+            continue
+    count = (Item.all_objects.filter(collection=collection, pk__in=ids, deleted_at__isnull=False)
+             .update(deleted_at=None))
+    messages.success(request, _('%(count)s Gegenstand/Gegenstände wiederhergestellt.') % {'count': count})
+    return _redirect_to_list(request, collection)
 
 
 @login_required

@@ -2,53 +2,78 @@
 {% load static i18n %}
 {% block title %}{{ collection.name }} · CMS{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'collection_list' %}">{% trans "Sammlungen" %}</a></li>
-        <li class="breadcrumb-item active">{{ collection.name }}</li>
-    </ol>
-</nav>
-
-<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2" data-tour-auto="collection">
-    <div>
-        <h1 class="h3 mb-1">{{ collection.name }}</h1>
-        <p class="text-muted mb-0">{{ collection.description|default:_("Keine Beschreibung.") }}</p>
+<div class="page-head" data-tour-auto="collection">
+    <div class="row-main">
+        <h1 class="h3">{{ collection.name }}</h1>
+        <div class="text-muted">
+            {% if collection.description %}{{ collection.description }}{% endif %}
+            {% if permission != 'owner' %}
+            <div class="small mt-1"><i class="bi bi-people"></i> {% blocktrans with owner=collection.owner %}geteilt von {{ owner }}{% endblocktrans %} ·
+                {% if can_edit %}{% trans "du darfst bearbeiten" %}{% else %}{% trans "du kannst nur ansehen" %}{% endif %}</div>
+            {% endif %}
+        </div>
     </div>
-    <div class="d-flex gap-2 flex-wrap toolbar-actions">
-        <span class="badge text-bg-secondary text-uppercase align-self-center">{{ permission }}</span>
-        {% if can_edit %}
-        <a href="{% url 'collection_edit' collection.pk %}" class="btn btn-outline-secondary"
-           title="{% trans 'Name und Beschreibung der Sammlung ändern' %}">
-            <i class="bi bi-pencil"></i> {% trans "Bearbeiten" %}
-        </a>
-        {% endif %}
-        {% if permission == 'owner' %}
-        <a href="{% url 'collection_delete' collection.pk %}" class="btn btn-outline-danger"
-           title="{% trans 'Sammlung endgültig löschen' %}">
-            <i class="bi bi-trash"></i>
-        </a>
-        {% endif %}
-        <a href="{% url 'collection_statistics' collection.pk %}" class="btn btn-outline-secondary"
-           data-intro="{% trans 'Auswertungen deiner Sammlung: Summen, Durchschnitte und Verteilungen – dynamisch aus deinen Feldern.' %}" data-step="6">
-            <i class="bi bi-bar-chart"></i> {% trans "Statistik" %}
-        </a>
-        {% if permission == 'owner' %}
-        <a href="{% url 'collection_shares' collection.pk %}" class="btn btn-outline-secondary"
-           data-intro="{% trans 'Gib die Sammlung für andere Nutzer frei – nur ansehen oder auch bearbeiten.' %}" data-step="7">
-            <i class="bi bi-people"></i> {% trans "Teilen" %}
-        </a>
-        {% endif %}
+    <div class="d-flex gap-2 toolbar-actions">
         {% if can_edit %}
         <a href="{% url 'item_create' collection.pk %}" class="btn btn-primary"
-           data-intro="{% trans 'Lege hier einen neuen Gegenstand an. Das Formular passt sich automatisch an deine Felder an.' %}" data-step="2">
+           data-intro="{% trans 'Lege hier einen neuen Gegenstand an. Das Formular passt sich automatisch an deine Felder an.' %}" data-step="1">
             <i class="bi bi-plus-lg"></i> {% trans "Gegenstand" %}
         </a>
         {% endif %}
+        <a href="{% url 'collection_loans' collection.pk %}" class="btn btn-outline-secondary d-none d-md-inline-block">
+            <i class="bi bi-arrow-left-right"></i> {% trans "Ausleihen" %}{% if open_loan_count %} <span class="badge text-bg-warning">{{ open_loan_count }}</span>{% endif %}
+        </a>
+        <a href="{% url 'collection_statistics' collection.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" class="btn btn-outline-secondary d-none d-md-inline-block">
+            <i class="bi bi-bar-chart"></i> {% trans "Statistik" %}
+        </a>
+        <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
+                    data-intro="{% trans 'Hier findest du alles Weitere: Teilen, Export, Etiketten, Sicherung, Papierkorb und Einstellungen.' %}" data-step="4">
+                <i class="bi bi-three-dots"></i> {% trans "Mehr" %}
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" style="min-width:270px">
+                <li class="d-md-none"><a class="dropdown-item" href="{% url 'collection_loans' collection.pk %}"><i class="bi bi-arrow-left-right"></i> {% trans "Ausleihen" %}</a></li>
+                <li class="d-md-none"><a class="dropdown-item" href="{% url 'collection_statistics' collection.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"><i class="bi bi-bar-chart"></i> {% trans "Statistik" %}</a></li>
+                {% if permission == 'owner' %}
+                <li><a class="dropdown-item" href="{% url 'collection_shares' collection.pk %}"><i class="bi bi-people"></i> {% trans "Teilen" %}</a></li>
+                {% endif %}
+                <li><button type="button" class="dropdown-item" id="scanFind" data-find-url="{% url 'item_find' collection.pk %}"><i class="bi bi-upc-scan"></i> {% trans "Gegenstand scannen" %}</button></li>
+                <li><hr class="dropdown-divider"></li>
+                {% if active_filters %}<li><h6 class="dropdown-header">{% trans "Für die gefilterte Auswahl" %}</h6></li>{% endif %}
+                <li><a class="dropdown-item" href="{% url 'collection_export' collection.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"><i class="bi bi-file-earmark-excel"></i> {% trans "Als Excel exportieren" %}</a></li>
+                <li><a class="dropdown-item" href="{% url 'collection_labels' collection.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"><i class="bi bi-printer"></i> {% trans "Etiketten drucken (PDF)" %}</a></li>
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#qrModal"><i class="bi bi-qr-code"></i> {% trans "QR-Code dieser Liste" %}</button></li>
+                <li><button type="button" class="dropdown-item" data-copy="{{ share_url }}"><i class="bi bi-link-45deg"></i> {% trans "Link kopieren" %}</button></li>
+                <li><hr class="dropdown-divider"></li>
+                {% if can_edit %}
+                <li><a class="dropdown-item" href="{% url 'collection_import' collection.pk %}"><i class="bi bi-file-earmark-arrow-up"></i> {% trans "Excel/CSV importieren" %}</a></li>
+                {% endif %}
+                <li><a class="dropdown-item" href="{% url 'collection_backup' collection.pk %}"><i class="bi bi-file-zip"></i> {% trans "Sicherung herunterladen" %}</a></li>
+                {% if can_edit %}
+                <li><a class="dropdown-item" href="{% url 'collection_trash' collection.pk %}"><i class="bi bi-trash"></i> {% trans "Papierkorb" %}{% if trash_count %} <span class="badge text-bg-secondary">{{ trash_count }}</span>{% endif %}</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="{% url 'collection_edit' collection.pk %}"><i class="bi bi-pencil"></i> {% trans "Name und Beschreibung" %}</a></li>
+                {% endif %}
+                {% if permission == 'owner' %}
+                <li><a class="dropdown-item text-danger" href="{% url 'collection_delete' collection.pk %}"><i class="bi bi-x-octagon text-danger"></i> {% trans "Sammlung löschen" %}</a></li>
+                {% endif %}
+            </ul>
+        </div>
     </div>
 </div>
 
+{% if undo_ids %}
+<form method="post" action="{% url 'items_undo_delete' collection.pk %}" class="alert alert-info d-flex align-items-center justify-content-between gap-3">
+    {% csrf_token %}
+    <input type="hidden" name="return_qs" value="{{ current_querystring }}">
+    {% for id in undo_ids %}<input type="hidden" name="items" value="{{ id }}">{% endfor %}
+    <span>{% trans "Aus Versehen gelöscht?" %}</span>
+    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-arrow-counterclockwise"></i> {% trans "Rückgängig" %}</button>
+</form>
+{% endif %}
+
 <ul class="nav nav-tabs mb-3" role="tablist"
-    data-intro="{% trans 'Drei Bereiche: <strong>Gegenstände</strong> (deine Einträge), <strong>Felder</strong> (die Spalten) und <strong>Arten</strong> (Typen mit eigenen Pflichtfeldern).' %}" data-step="1">
+    data-intro="{% trans 'Drei Bereiche: <strong>Gegenstände</strong> (deine Einträge), <strong>Felder</strong> (die Spalten) und <strong>Arten</strong> (Typen mit eigenen Pflichtfeldern).' %}" data-step="3">
     <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-items" type="button">{% trans "Gegenstände" %} ({{ item_count }})</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-fields" type="button">{% trans "Felder" %} ({{ fields|length }})</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-types" type="button">{% trans "Arten" %} ({{ item_types|length }})</button></li>
@@ -57,69 +82,28 @@
 <div class="tab-content">
     <!-- Items -->
     <div class="tab-pane fade show active" id="tab-items">
-        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-            <div class="text-muted small">
-                {% if active_filters %}
-                    {% blocktrans %}<strong>{{ result_count }}</strong> von {{ item_count }} Gegenständen{% endblocktrans %}
-                    <span class="badge text-bg-primary">{% blocktrans count counter=active_filters %}{{ counter }} Filter aktiv{% plural %}{{ counter }} Filter aktiv{% endblocktrans %}</span>
-                {% else %}
-                    {% blocktrans count counter=item_count %}{{ counter }} Gegenstand{% plural %}{{ counter }} Gegenstände{% endblocktrans %}
-                {% endif %}
-                {% if result_count > 25 %}
-                <span class="ms-2">{% trans "Pro Seite:" %}
-                    {% for option in per_page_options %}
-                        {% if option == per_page %}<strong>{{ option }}</strong>{% else %}<a href="{% querystring per_page=option page=None %}" class="text-decoration-none">{{ option }}</a>{% endif %}{% if not forloop.last %} · {% endif %}
+        {% if item_count or saved_views %}
+        <div class="list-tools">
+            {% include 'collections/_filter_panel.html' %}
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-sort-down"></i> <span class="d-none d-sm-inline">{% trans "Sortieren" %}</span>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end" style="max-height:60vh;overflow:auto">
+                    <a class="dropdown-item {% if not sort %}active{% endif %}" href="{% querystring sort=None dir=None page=None %}">{% trans "Neueste zuerst" %}</a>
+                    {% for col in columns %}
+                    <a class="dropdown-item {% if col.active %}active{% endif %}" href="{{ col.url }}">{{ col.label }}
+                        {% if col.active %}<i class="bi bi-arrow-{% if col.desc %}down{% else %}up{% endif %}"></i>{% endif %}</a>
                     {% endfor %}
-                </span>
-                {% endif %}
-            </div>
-            <div class="d-flex gap-2 flex-wrap">
-                {% if rows %}
-                <div class="btn-group" id="columnMenu" data-collection="{{ collection.pk }}">
-                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
-                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
-                            title="{% trans 'Sichtbare Spalten wählen (wird pro Gerät gemerkt)' %}">
-                        <i class="bi bi-layout-three-columns"></i> {% trans "Spalten" %}
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:220px">
-                        <div class="form-check">
-                            <input type="checkbox" class="form-check-input" id="colchk-type" data-col-toggle="type" checked>
-                            <label class="form-check-label" for="colchk-type">{% trans "Art" %}</label>
-                        </div>
-                        {% for field in fields %}
-                        <div class="form-check">
-                            <input type="checkbox" class="form-check-input" id="colchk-{{ field.pk }}" data-col-toggle="{{ field.key }}" checked>
-                            <label class="form-check-label" for="colchk-{{ field.pk }}">{{ field.label }}</label>
-                        </div>
-                        {% endfor %}
-                        <hr class="dropdown-divider">
-                        <button type="button" class="btn btn-sm btn-outline-secondary w-100" data-col-reset>
-                            {% trans "Alle anzeigen" %}
-                        </button>
-                    </div>
                 </div>
-                {% if can_edit %}
-                <button class="btn btn-sm btn-outline-secondary" type="button" id="inlineToggle"
-                        title="{% trans 'Zellen direkt in der Tabelle bearbeiten (ohne Detailseite)' %}">
-                    <i class="bi bi-pencil-square"></i> {% trans "Schnell bearbeiten" %}
+            </div>
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary dropdown-toggle" type="button"
+                        data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                        title="{% trans 'Gespeicherte Ansichten: benannte Filter/Sortierungen dieser Sammlung' %}">
+                    <i class="bi bi-bookmark"></i> <span class="d-none d-sm-inline">{% trans "Ansichten" %}</span>
+                    {% if saved_views %}<span class="badge text-bg-secondary">{{ saved_views|length }}</span>{% endif %}
                 </button>
-                {% endif %}
-                {% endif %}
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#filterPanel"
-                        data-intro="{% trans 'Filtere nach deinen Feldern. Der so entstehende Link lässt sich teilen und als QR-Code nutzen.' %}" data-step="3">
-                    <i class="bi bi-funnel"></i> {% trans "Filter" %}
-                </button>
-                <button class="btn btn-sm btn-outline-secondary" type="button"
-                        data-copy="{{ share_url }}" title="{% trans 'Aktuellen Filter als Link kopieren (Basis für QR-Codes)' %}">
-                    <i class="bi bi-link-45deg"></i> {% trans "Filter-Link kopieren" %}
-                </button>
-                <div class="btn-group">
-                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
-                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
-                            title="{% trans 'Gespeicherte Ansichten: benannte Filter/Sortierungen dieser Sammlung' %}">
-                        <i class="bi bi-bookmark-star"></i> {% trans "Ansichten" %}
-                        {% if saved_views %}<span class="badge text-bg-secondary">{{ saved_views|length }}</span>{% endif %}
-                    </button>
                     <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:280px">
                         {% for view in saved_views %}
                         <div class="d-flex align-items-center gap-1">
@@ -156,81 +140,98 @@
                         <div class="form-text px-2 mb-0">{% trans "Speichert die aktuellen Filter & Sortierung." %}</div>
                         {% endif %}
                     </div>
-                </div>
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#qrModal"
-                        data-intro="{% trans 'Erzeuge einen QR-Code für die aktuelle (gefilterte) Ansicht – ideal als Etikett für Regal, Bereich oder Fach.' %}" data-step="4">
-                    <i class="bi bi-qr-code"></i> {% trans "QR" %}
-                </button>
-                <a class="btn btn-sm btn-outline-success"
-                   href="{% url 'collection_export' collection.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"
-                   title="{% if active_filters %}{% trans 'Gefilterte Ansicht als Excel exportieren' %}{% else %}{% trans 'Gesamte Sammlung als Excel exportieren' %}{% endif %}"
-                   data-intro="{% trans 'Exportiere die (gefilterte) Sammlung als Excel-Datei – die Spalten entsprechen deinen Feldern.' %}" data-step="5">
-                    <i class="bi bi-file-earmark-excel"></i> {% trans "Export" %}
-                </a>
-                <a class="btn btn-sm btn-outline-secondary"
-                   href="{% url 'collection_labels' collection.pk %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"
-                   title="{% trans 'QR-Etiketten der Auswahl als PDF drucken' %}"
-                   data-intro="{% trans 'Drucke QR-Etiketten (PDF) für die angezeigten Gegenstände – zum Aufkleben auf die Objekte.' %}" data-step="5b">
-                    <i class="bi bi-printer"></i> {% trans "Etiketten" %}
-                </a>
-                <a class="btn btn-sm btn-outline-secondary" href="{% url 'collection_backup' collection.pk %}"
-                   title="{% trans 'Komplette Sicherung als ZIP: Excel-Tabelle, Datenexport (JSON) und alle Bilder/Dateien' %}">
-                    <i class="bi bi-file-zip"></i> {% trans "Sicherung" %}
-                </a>
+            </div>
+            {% if rows %}
+            <div class="btn-group" role="group" aria-label="{% trans 'Darstellung' %}">
+                <a class="btn btn-outline-secondary {% if view_mode == 'cards' %}active{% endif %}" href="{% querystring view='cards' %}" title="{% trans 'Karten' %}" aria-label="{% trans 'Karten' %}"><i class="bi bi-grid"></i></a>
+                <a class="btn btn-outline-secondary {% if view_mode == 'table' %}active{% endif %}" href="{% querystring view='table' %}" title="{% trans 'Tabelle' %}" aria-label="{% trans 'Tabelle' %}"><i class="bi bi-table"></i></a>
+            </div>
+            {% endif %}
+        </div>
+        {% include 'collections/_filter_fields.html' %}
+
+        <div class="d-flex flex-wrap align-items-center gap-2 my-3">
+            <span class="text-muted">
+                {% if active_filters %}{% blocktrans %}<strong>{{ result_count }}</strong> von {{ item_count }} Gegenständen{% endblocktrans %}
+                {% else %}{% blocktrans count counter=item_count %}{{ counter }} Gegenstand{% plural %}{{ counter }} Gegenstände{% endblocktrans %}{% endif %}
+            </span>
+            {% for chip in filter_chips %}
+            <a class="filter-chip" href="{{ chip.url }}" title="{% trans 'Filter entfernen' %}">{{ chip.label }}: {{ chip.value }} <i class="bi bi-x-lg"></i></a>
+            {% endfor %}
+            {% if rows %}
+            <div class="ms-auto d-flex gap-2">
                 {% if can_edit %}
-                <a class="btn btn-sm btn-outline-success" href="{% url 'collection_import' collection.pk %}"
-                   title="{% trans 'Gegenstände aus Excel/CSV importieren' %}">
-                    <i class="bi bi-file-earmark-arrow-up"></i> {% trans "Import" %}
-                </a>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="selectToggle"><i class="bi bi-check2-square"></i> {% trans "Auswählen" %}</button>
                 {% endif %}
-                <a class="btn btn-sm btn-outline-secondary" href="{% url 'collection_loans' collection.pk %}"
-                   title="{% trans 'Ausleihen ansehen und verwalten' %}">
-                    <i class="bi bi-arrow-left-right"></i> {% trans "Ausleihen" %}
-                    {% if open_loan_count %}<span class="badge text-bg-warning">{{ open_loan_count }}</span>{% endif %}
-                </a>
-                <button class="btn btn-sm btn-outline-primary" type="button" id="scanFind"
-                        data-find-url="{% url 'item_find' collection.pk %}"
-                        title="{% trans 'Etikett/Barcode/ISBN eines Gegenstands scannen und ihn direkt öffnen' %}">
-                    <i class="bi bi-upc-scan"></i> {% trans "Scannen" %}
+                {% if view_mode == 'table' %}
+                {% if can_edit %}
+                <button class="btn btn-sm btn-outline-secondary" type="button" id="inlineToggle"
+                        title="{% trans 'Zellen direkt in der Tabelle bearbeiten (ohne Detailseite)' %}">
+                    <i class="bi bi-pencil-square"></i> {% trans "Schnell bearbeiten" %}
                 </button>
-                {% if can_edit and trash_count %}
-                <a class="btn btn-sm btn-outline-secondary" href="{% url 'collection_trash' collection.pk %}"
-                   title="{% trans 'Gelöschte Gegenstände wiederherstellen oder endgültig entfernen' %}">
-                    <i class="bi bi-trash"></i> {% trans "Papierkorb" %}
-                    <span class="badge text-bg-secondary">{{ trash_count }}</span>
-                </a>
+                {% endif %}
+                <div class="btn-group d-none d-md-inline-flex" id="columnMenu" data-collection="{{ collection.pk }}" data-default-hidden="{{ default_hidden|join:',' }}">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                            title="{% trans 'Sichtbare Spalten wählen (wird pro Gerät gemerkt)' %}">
+                        <i class="bi bi-layout-three-columns"></i> {% trans "Spalten" %}
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:230px;max-height:60vh;overflow:auto">
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" id="colchk-type" data-col-toggle="type" checked>
+                            <label class="form-check-label" for="colchk-type">{% trans "Art" %}</label>
+                        </div>
+                        {% for field in fields %}
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" id="colchk-{{ field.pk }}" data-col-toggle="{{ field.key }}" checked>
+                            <label class="form-check-label" for="colchk-{{ field.pk }}">{{ field.label }}</label>
+                        </div>
+                        {% endfor %}
+                        <hr class="dropdown-divider">
+                        <button type="button" class="btn btn-sm btn-outline-secondary w-100" data-col-reset>
+                            {% trans "Alle anzeigen" %}
+                        </button>
+                    </div>
+                </div>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
-        <div class="collapse {% if active_filters %}show{% endif %} mb-3" id="filterPanel">
-            <div class="card card-body bg-white shadow-sm">
-                {% include 'collections/_filter_panel.html' %}
-            </div>
-        </div>
+        {% endif %}
+
         {% if rows %}
         {% if can_edit %}
         <form method="post" action="{% url 'items_bulk' collection.pk %}" id="bulkForm">
         {% csrf_token %}
-        <div class="d-none align-items-center gap-2 mb-2 flex-wrap" id="bulkBar">
-            <span class="small text-muted">
-                <span id="bulkCount">0</span> {% trans "ausgewählt" %}
-            </span>
-            {% if item_types %}
-            <select name="item_type" class="form-select form-select-sm w-auto">
-                <option value="">{% trans "— Art entfernen —" %}</option>
-                {% for t in item_types %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
-            </select>
-            <button type="submit" name="action" value="set_type" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-tag"></i> {% trans "Art setzen" %}
-            </button>
-            {% endif %}
-            <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger" id="bulkDelete">
-                <i class="bi bi-trash"></i> {% trans "Auswahl löschen" %}
-            </button>
-        </div>
+        <input type="hidden" name="return_qs" value="{{ current_querystring }}">
         {% endif %}
-        <div class="table-responsive bg-white rounded shadow-sm">
-            <table class="table table-sm table-hover align-middle mb-0 table-stack" id="itemsTable">
+        {% if view_mode == 'cards' %}
+        <div class="item-grid">
+            {% for row in rows %}
+            <article class="item-card">
+                {% if can_edit %}
+                <label class="item-card-check"><input type="checkbox" class="form-check-input" name="items" value="{{ row.item.pk }}" data-bulk-item aria-label="{% trans 'Gegenstand auswählen' %}"></label>
+                {% endif %}
+                <div class="item-card-image">
+                    {% if row.summary.image %}<img src="{{ row.summary.image }}" alt="" loading="lazy">{% else %}<i class="bi bi-box-seam"></i>{% endif %}
+                </div>
+                {% if row.lent %}<span class="item-card-lent badge text-bg-warning">{% trans "Verliehen" %}</span>{% endif %}
+                <div class="item-card-body">
+                    <a href="{% url 'item_detail' collection.pk row.item.pk %}" class="item-card-title stretched-link">{{ row.summary.title }}</a>
+                    {% if row.summary.subtitle %}<div class="item-card-meta">{{ row.summary.subtitle }}</div>{% endif %}
+                    {% if row.summary.place or row.summary.price %}
+                    <div class="item-card-foot">
+                        <span class="text-muted text-truncate">{% if row.summary.place %}<i class="bi bi-geo-alt"></i> {{ row.summary.place }}{% endif %}</span>
+                        <span class="text-nowrap">{{ row.summary.price }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="table-responsive bg-white rounded">
+            <table class="table table-hover align-middle mb-0 table-stack" id="itemsTable">
                 <thead class="table-light">
                     <tr>
                         {% if can_edit %}
@@ -261,9 +262,9 @@
                                    aria-label="{% trans 'Gegenstand auswählen' %}">
                         </td>
                         {% endif %}
-                        <td data-col="type" data-label="{% trans 'Art' %}"><span class="text-muted">{{ row.item.item_type|default:'—' }}</span></td>
+                        <td data-col="type" data-label="{% trans 'Art' %}" {% if not row.item.item_type %}class="phone-hidden"{% endif %}><span class="text-muted">{{ row.item.item_type|default:'—' }}</span></td>
                         {% for c in row.cells %}
-                        <td data-col="{{ c.field.key }}" data-label="{{ c.field.label }}"
+                        <td data-col="{{ c.field.key }}" data-label="{{ c.field.label }}" class="{% if c.is_title %}cell-title{% elif c.phone_hidden %}phone-hidden{% endif %}"
                             {% if can_edit and c.field.inline_editable %}data-editable="1" data-key="{{ c.field.key }}"
                             data-type="{{ c.field.field_type }}" data-raw="{{ c.raw|default_if_none:'' }}"
                             {% if c.field.field_type == 'choice' %}data-choices="{{ c.field.config.choices|join:'||' }}"{% endif %}{% endif %}>
@@ -272,8 +273,10 @@
                             {% elif c.cell.kind == 'file' %}<a href="{{ c.cell.url }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> {{ c.cell.value }}</a>
                             {% elif c.cell.kind == 'url' %}<a href="{{ c.cell.url }}" target="_blank" rel="noopener noreferrer">{{ c.cell.value|truncatechars:30 }}</a>
                             {% elif c.cell.kind == 'empty' %}<span class="text-muted">–</span>
+                            {% elif c.is_title %}<a href="{% url 'item_detail' collection.pk row.item.pk %}" class="fw-semibold text-reset text-decoration-none">{{ c.cell.value|truncatechars:80 }}</a>
                             {% else %}{{ c.cell.value|truncatechars:60 }}{% endif %}
                             </span>
+                            {% if c.is_title and row.lent %}<span class="badge text-bg-warning ms-1">{% trans "Verliehen" %}</span>{% endif %}
                         </td>
                         {% endfor %}
                         <td class="text-end table-stack-actions text-nowrap">
@@ -290,7 +293,22 @@
                 </tbody>
             </table>
         </div>
-        {% if can_edit %}</form>{% endif %}
+        {% endif %}
+        {% if can_edit %}
+        <div class="bulk-bar" id="bulkBar">
+            <strong><span id="bulkCount">0</span> {% trans "ausgewählt" %}</strong>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="bulkSelectAll">{% trans "Alle auswählen" %}</button>
+            {% if item_types %}
+            <select name="item_type" class="form-select form-select-sm w-auto" aria-label="{% trans 'Art' %}">
+                <option value="">{% trans "— Art entfernen —" %}</option>
+                {% for t in item_types %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
+            </select>
+            <button type="submit" name="action" value="set_type" class="btn btn-sm btn-outline-primary">{% trans "Art setzen" %}</button>
+            {% endif %}
+            <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger" id="bulkDelete"><i class="bi bi-trash"></i> {% trans "Löschen" %}</button>
+        </div>
+        </form>
+        {% endif %}
         {% if page_obj.has_other_pages %}
         <nav class="mt-3" aria-label="{% trans 'Seiten' %}">
             <ul class="pagination pagination-sm justify-content-center mb-0">
@@ -316,15 +334,26 @@
             </ul>
         </nav>
         {% endif %}
+        {% if result_count > 25 %}
+        <div class="text-center text-muted small mt-3">{% trans "Pro Seite:" %}
+            {% for option in per_page_options %}
+                {% if option == per_page %}<strong>{{ option }}</strong>{% else %}<a href="{% querystring per_page=option page=None %}" class="text-decoration-none px-1">{{ option }}</a>{% endif %}{% if not forloop.last %} · {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
         {% else %}
-        <div class="text-center text-muted py-5 border rounded bg-white">
-            <i class="bi bi-box-seam display-5 d-block mb-2"></i>
+        <div class="empty-state">
+            <i class="bi bi-box-seam"></i>
             {% if active_filters %}
-                {% trans "Keine Treffer für die aktuellen Filter." %}
-                <a href="{% url 'collection_detail' collection.pk %}">{% trans "Filter zurücksetzen" %}</a>
+            <h2 class="h5">{% trans "Keine Treffer für die aktuellen Filter." %}</h2>
+            <a href="{% url 'collection_detail' collection.pk %}" class="btn btn-outline-secondary mt-2">{% trans "Filter zurücksetzen" %}</a>
             {% else %}
-                {% trans "Noch keine Gegenstände." %}
-                {% if can_edit %}<a href="{% url 'item_create' collection.pk %}">{% trans "Füge den ersten hinzu." %}</a>{% endif %}
+            <h2 class="h5">{% trans "Noch keine Gegenstände." %}</h2>
+            {% if can_edit %}
+            <p>{% trans "Erfasse sie einzeln, per Scan oder übernimm eine vorhandene Liste aus Excel." %}</p>
+            <a href="{% url 'item_create' collection.pk %}" class="btn btn-primary">{% trans "Füge den ersten hinzu." %}</a>
+            <a href="{% url 'collection_import' collection.pk %}" class="btn btn-outline-secondary">{% trans "Excel/CSV importieren" %}</a>
+            {% endif %}
             {% endif %}
         </div>
         {% endif %}
@@ -332,49 +361,56 @@
 
     <!-- Fields -->
     <div class="tab-pane fade" id="tab-fields">
-        {% if can_edit %}
-        <!-- External-database auto-fill: always on, all sources are queried -->
-        <div class="card shadow-sm mb-3"><div class="card-body">
-            <h2 class="h6"><i class="bi bi-magic"></i> {% trans "Automatische Suche in externen Datenbanken" %}</h2>
-            <p class="text-muted small mb-0">
-                {% blocktrans with sources=lookup_provider_label %}Beim Anlegen eines Gegenstands gibt es <strong>eine</strong> Suchleiste, die Titel/Name <strong>und</strong> Codes (ISBN/EAN) annimmt – <strong>alle verfügbaren Datenbanken</strong> ({{ sources }}) werden durchsucht. Befüllt wird jedes Feld, dem eine Zuordnung gegeben wurde (Feld bearbeiten → „Automatisch befüllen mit“).{% endblocktrans %}
-            </p>
-        </div></div>
-        {% endif %}
-        <div class="bg-white rounded shadow-sm p-3">
+        <div class="card card-body">
             {% if can_edit %}
-            <div class="text-end mb-2"><a href="{% url 'field_create' collection.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> {% trans "Feld" %}</a></div>
+            <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+                <p class="text-muted mb-0">{% trans "Felder sind die Angaben, die du zu jedem Gegenstand speicherst." %}</p>
+                <a href="{% url 'field_create' collection.pk %}" class="btn btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> {% trans "Feld" %}</a>
+            </div>
             {% endif %}
             {% if can_edit %}<p class="text-muted small mb-1"><i class="bi bi-grip-vertical"></i> {% trans "Zeilen ziehen, um die Spaltenreihenfolge zu ändern." %}</p>{% endif %}
+            <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
-                <thead class="table-light"><tr>{% if can_edit %}<th></th>{% endif %}<th>{% trans "Bezeichnung" %}</th><th>{% trans "Schlüssel" %}</th><th>{% trans "Typ" %}</th><th>{% trans "Pflicht" %}</th><th>{% trans "Auto-Fill" %}</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+                <thead class="table-light"><tr>{% if can_edit %}<th></th>{% endif %}<th>{% trans "Bezeichnung" %}</th><th class="d-none d-lg-table-cell">{% trans "Schlüssel" %}</th><th>{% trans "Typ" %}</th><th class="d-none d-sm-table-cell">{% trans "Pflicht" %}</th><th class="d-none d-md-table-cell">{% trans "Auto-Fill" %}</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
                 <tbody id="fieldsSortable"{% if can_edit %} data-reorder-url="{% url 'field_reorder' collection.pk %}"{% endif %}>
                     {% for field in fields %}
                     <tr data-field-id="{{ field.pk }}">
                         {% if can_edit %}<td class="drag-handle text-muted" style="cursor:grab"><i class="bi bi-grip-vertical"></i></td>{% endif %}
                         <td>{{ field.label }}{% if field.is_system %} <span class="badge text-bg-light">{% trans "Standard" %}</span>{% endif %}</td>
-                        <td><code>{{ field.key }}</code></td>
+                        <td class="d-none d-lg-table-cell"><code>{{ field.key }}</code></td>
                         <td>{{ field.get_field_type_display }}</td>
-                        <td>{% if field.required %}<i class="bi bi-check-lg text-success"></i>{% else %}<span class="text-muted">–</span>{% endif %}</td>
-                        <td>{% if field.lookup_label %}<span class="badge text-bg-info">{{ field.lookup_label }}</span>{% else %}<span class="text-muted">–</span>{% endif %}</td>
+                        <td class="d-none d-sm-table-cell">{% if field.required %}<i class="bi bi-check-lg text-success"></i>{% else %}<span class="text-muted">–</span>{% endif %}</td>
+                        <td class="d-none d-md-table-cell">{% if field.lookup_label %}<span class="badge text-bg-info">{{ field.lookup_label }}</span>{% else %}<span class="text-muted">–</span>{% endif %}</td>
                         {% if can_edit %}
-                        <td class="text-end">
-                            <a href="{% url 'field_edit' collection.pk field.pk %}" class="btn btn-sm btn-outline-secondary">{% trans "Bearbeiten" %}</a>
-                            <a href="{% url 'field_delete' collection.pk field.pk %}" class="btn btn-sm btn-outline-danger">{% trans "Löschen" %}</a>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'field_edit' collection.pk field.pk %}" class="btn btn-sm btn-outline-secondary" aria-label="{% trans 'Bearbeiten' %}" title="{% trans 'Bearbeiten' %}"><i class="bi bi-pencil"></i></a>
+                            <a href="{% url 'field_delete' collection.pk field.pk %}" class="btn btn-sm btn-outline-danger" aria-label="{% trans 'Löschen' %}" title="{% trans 'Löschen' %}"><i class="bi bi-trash"></i></a>
                         </td>
                         {% endif %}
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
         </div>
+        {% if can_edit %}
+        <details class="more mt-3">
+            <summary><i class="bi bi-magic"></i> {% trans "Automatische Suche in externen Datenbanken" %}</summary>
+            <div class="more-body text-muted small">
+                {% blocktrans with sources=lookup_provider_label %}Beim Anlegen eines Gegenstands gibt es <strong>eine</strong> Suchleiste, die Titel/Name <strong>und</strong> Codes (ISBN/EAN) annimmt – <strong>alle verfügbaren Datenbanken</strong> ({{ sources }}) werden durchsucht. Befüllt wird jedes Feld, dem eine Zuordnung gegeben wurde (Feld bearbeiten → „Automatisch befüllen mit“).{% endblocktrans %}
+            </div>
+        </details>
+        {% endif %}
     </div>
 
     <!-- Types -->
     <div class="tab-pane fade" id="tab-types">
-        <div class="bg-white rounded shadow-sm p-3">
+        <div class="card card-body">
             {% if can_edit %}
-            <div class="text-end mb-2"><a href="{% url 'type_create' collection.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> {% trans "Art" %}</a></div>
+            <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                <p class="text-muted mb-0">{% trans "Arten sind optional: Sie teilen Gegenstände ein und können eigene Pflichtfelder haben." %}</p>
+                <a href="{% url 'type_create' collection.pk %}" class="btn btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> {% trans "Art" %}</a>
+            </div>
             {% endif %}
             {% if item_types %}
             <ul class="list-group">
@@ -389,8 +425,8 @@
                     </div>
                     {% if can_edit %}
                     <div class="text-nowrap">
-                        <a href="{% url 'type_edit' collection.pk t.pk %}" class="btn btn-sm btn-outline-secondary">{% trans "Bearbeiten" %}</a>
-                        <a href="{% url 'type_delete' collection.pk t.pk %}" class="btn btn-sm btn-outline-danger">{% trans "Löschen" %}</a>
+                        <a href="{% url 'type_edit' collection.pk t.pk %}" class="btn btn-sm btn-outline-secondary" aria-label="{% trans 'Bearbeiten' %}" title="{% trans 'Bearbeiten' %}"><i class="bi bi-pencil"></i></a>
+                        <a href="{% url 'type_delete' collection.pk t.pk %}" class="btn btn-sm btn-outline-danger" aria-label="{% trans 'Löschen' %}" title="{% trans 'Löschen' %}"><i class="bi bi-trash"></i></a>
                     </div>
                     {% endif %}
                 </li>
@@ -450,69 +486,9 @@
 <script src="{% static 'vendor/html5-qrcode/html5-qrcode.min.js' %}"></script>
 <script src="{% static 'js/scanner.js' %}"></script>
 <script src="{% static 'js/columns.js' %}"></script>
-{% if can_edit %}<script src="{% static 'js/inline_edit.js' %}"></script>{% endif %}
 {% if can_edit %}
-<script nonce="{{ csp_nonce }}">
-// Bulk selection: toggle the action bar, keep the counter in sync, confirm deletes.
-(function () {
-    const form = document.getElementById('bulkForm');
-    if (!form) return;
-    const bar = document.getElementById('bulkBar');
-    const all = document.getElementById('bulkAll');
-    const count = document.getElementById('bulkCount');
-    const boxes = Array.from(form.querySelectorAll('[data-bulk-item]'));
-
-    function sync() {
-        const checked = boxes.filter(function (b) { return b.checked; }).length;
-        count.textContent = checked;
-        bar.classList.toggle('d-none', checked === 0);
-        bar.classList.toggle('d-flex', checked > 0);
-        if (all) {
-            all.checked = checked > 0 && checked === boxes.length;
-            all.indeterminate = checked > 0 && checked < boxes.length;
-        }
-    }
-    boxes.forEach(function (b) { b.addEventListener('change', sync); });
-    if (all) {
-        all.addEventListener('change', function () {
-            boxes.forEach(function (b) { b.checked = all.checked; });
-            sync();
-        });
-    }
-    form.addEventListener('submit', function (e) {
-        if (e.submitter && e.submitter.id === 'bulkDelete' &&
-            !window.confirm('{% trans "Ausgewählte Gegenstände in den Papierkorb verschieben?" %}')) {
-            e.preventDefault();
-        }
-    });
-})();
-</script>
+<script src="{% static 'js/inline_edit.js' %}"></script>
 <script src="{% static 'vendor/sortablejs/Sortable.min.js' %}"></script>
-<script nonce="{{ csp_nonce }}">
-(function () {
-    const tbody = document.getElementById('fieldsSortable');
-    if (!tbody || !window.Sortable) return;
-    const url = tbody.getAttribute('data-reorder-url');
-
-    function csrf() {
-        const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
-        return m ? m[1] : '';
-    }
-
-    window.Sortable.create(tbody, {
-        handle: '.drag-handle',
-        animation: 150,
-        onEnd: function () {
-            const order = Array.from(tbody.querySelectorAll('tr[data-field-id]'))
-                .map(function (tr) { return tr.dataset.fieldId; });
-            fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
-                body: JSON.stringify({ order: order }),
-            }).catch(function () { /* keep silent; reload reflects saved order */ });
-        },
-    });
-})();
-</script>
 {% endif %}
+<script src="{% static 'js/collection.js' %}"></script>
 {% endblock %}

@@ -6,11 +6,33 @@
     // Translations from Django's JavaScriptCatalog (loaded in base.html).
     const gettext = window.gettext || function (s) { return s; };
 
+    // Show the chosen or captured picture right away.
+    function showPreviews(inputs) {
+        inputs.forEach(function (input) {
+            input.addEventListener('change', function () {
+                const host = input.closest('.mb-3') || input.parentNode;
+                let img = host.querySelector('.file-preview');
+                const file = input.files[0];
+                if (img) { URL.revokeObjectURL(img.src); }
+                if (!file || !file.type.startsWith('image/')) { if (img) img.remove(); return; }
+                if (!img) {
+                    img = document.createElement('img');
+                    img.className = 'file-preview';
+                    img.alt = '';
+                    host.appendChild(img);
+                }
+                img.src = URL.createObjectURL(file);
+            });
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         const inputs = document.querySelectorAll('input[type="file"][data-capture]');
         const modalEl = document.getElementById('captureModal');
-        if (!inputs.length || !modalEl) return;
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.DataTransfer) return;
+        if (!inputs.length) return;
+
+        showPreviews(inputs);
+        if (!modalEl || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.DataTransfer) return;
 
         const modal = window.bootstrap ? new window.bootstrap.Modal(modalEl) : null;
         const video = document.getElementById('captureVideo');
@@ -30,6 +52,7 @@
             btn.type = 'button';
             btn.className = 'btn btn-outline-secondary';
             btn.title = gettext('Mit Kamera aufnehmen');
+            btn.setAttribute('aria-label', btn.title);
             btn.innerHTML = '<i class="bi bi-camera"></i>';
             btn.addEventListener('click', function () {
                 targetInput = input;

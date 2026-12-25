@@ -39,8 +39,8 @@
 
         toggle.addEventListener('click', function () {
             editing = !editing;
-            if (editing) { freezeColumns(); }
             table.classList.toggle('inline-mode', editing);
+            if (editing) { freezeColumns(); }  // measured with every column visible
             toggle.classList.toggle('active', editing);
             toggle.classList.toggle('btn-outline-secondary', !editing);
             toggle.classList.toggle('btn-primary', editing);

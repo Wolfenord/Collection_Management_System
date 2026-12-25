@@ -1,55 +1,61 @@
 {% extends 'base.html' %}
 {% load static i18n %}
 {% block title %}{{ title }} · CMS{% endblock %}
+{% block body_class %}no-bottomnav{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-8">
+    <div class="col-lg-10 col-xl-9">
         <nav aria-label="breadcrumb"><ol class="breadcrumb">
             <li class="breadcrumb-item"><a href="{% url 'collection_detail' collection.pk %}">{{ collection.name }}</a></li>
             <li class="breadcrumb-item active">{{ title }}</li>
         </ol></nav>
         <div class="card shadow-sm"><div class="card-body p-4">
-            <h1 class="h4 mb-3">{{ title }}</h1>
-            {% if lookup_search_url or lookup_url %}
-            <div class="alert alert-info d-flex align-items-start gap-2 py-2">
-                <i class="bi bi-magic"></i>
-                <div class="small mb-0">
-                    {% blocktrans with provider=lookup_provider_label %}Automatische Suche aktiv: In der Suchleiste unten Titel/Name <strong>oder</strong> einen Code (ISBN/EAN) eingeben bzw. scannen – <strong>alle verfügbaren Datenbanken</strong> ({{ provider }}) werden durchsucht und ein übernommener Treffer befüllt die zugeordneten Felder. Einzelne Felder lassen sich weiterhin per <i class="bi bi-upc-scan"></i>-Knopf scannen.{% endblocktrans %}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h1 class="h4 mb-0">{{ title }}</h1>
+                {% if other_collections %}
+                <div class="dropdown">
+                    <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
+                            title="{% trans 'In einer anderen Sammlung anlegen' %}"><i class="bi bi-collection"></i> {{ collection.name|truncatechars:28 }}</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        {% for c in other_collections %}<li><a class="dropdown-item" href="{% url 'item_create' c.pk %}{% if scanned_code %}?code={{ scanned_code|urlencode }}{% endif %}">{{ c.name }}</a></li>{% endfor %}
+                    </ul>
                 </div>
+                {% endif %}
             </div>
-            {% endif %}
-            <form method="post" enctype="multipart/form-data" novalidate>
+            <form method="post" enctype="multipart/form-data" novalidate id="itemForm">
                 {% csrf_token %}
                 {% if lookup_search_url or lookup_url %}
                 <div id="autofill" data-lookup-url="{{ lookup_url }}"
                      data-search-url="{{ lookup_search_url }}"
                      data-query-key="{{ lookup_query_key }}" data-provider="{{ lookup_provider_label }}"
                      data-exclude="{{ lookup_exclude|default:'' }}"></div>
-                <div class="mb-4 p-3 rounded border bg-light" id="autofillSearch">
-                    <label class="form-label fw-semibold mb-1" for="autofillSearchInput">
-                        <i class="bi bi-search"></i> {% trans "In externen Datenbanken suchen" %}
+                <div class="autofill-box" id="autofillSearch">
+                    <label class="form-label" for="autofillSearchInput">
+                        <i class="bi bi-magic"></i> {% trans "Automatisch ausfüllen" %}
                     </label>
                     <div class="input-group">
                         <input type="text" class="form-control" id="autofillSearchInput" autocomplete="off"
+                               value="{{ scanned_code|default:'' }}" {% if scanned_code %}data-autorun="1"{% endif %}
                                data-scan="ean" placeholder="{% trans 'Titel, Name oder ISBN/EAN …' %}">
-                        <button type="button" class="btn btn-primary" id="autofillSearchBtn">
-                            <i class="bi bi-search"></i> {% trans "Suchen" %}
-                        </button>
+                        <button type="button" class="btn btn-primary" id="autofillSearchBtn">{% trans "Suchen" %}</button>
                     </div>
                     <div class="list-group mt-2" id="autofillSearchResults"></div>
                     <div class="form-text mt-1" id="autofillStatus"></div>
                 </div>
                 {% endif %}
-                {% include 'collections/_form_fields.html' %}
-                <div class="d-flex gap-2 flex-wrap">
+                <div class="field-grid">{% include 'collections/_form_fields.html' %}</div>
+                {% for list_id, values in form.suggestions.items %}
+                <datalist id="{{ list_id }}">{% for value in values %}<option value="{{ value }}"></option>{% endfor %}</datalist>
+                {% endfor %}
+                <div class="form-actions">
                     <button type="submit" class="btn btn-primary">{% trans "Speichern" %}</button>
                     {% if save_and_new %}
                     <button type="submit" name="save_and_new" value="1" class="btn btn-outline-primary"
-                            title="{% trans 'Speichern und sofort den nächsten Gegenstand anlegen (Art bleibt vorbelegt)' %}">
-                        <i class="bi bi-plus-lg"></i> {% trans "Speichern & nächster" %}
+                            title="{% trans 'Speichern und sofort den nächsten Gegenstand anlegen (Art und Ort bleiben vorbelegt)' %}">
+                        {% trans "Speichern & nächster" %}
                     </button>
                     {% endif %}
-                    <a href="{% url 'collection_detail' collection.pk %}" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
+                    <a href="{% if lookup_exclude %}{% url 'item_detail' collection.pk lookup_exclude %}{% else %}{% url 'collection_detail' collection.pk %}{% endif %}" class="btn btn-outline-secondary {% if save_and_new %}d-none d-sm-inline-block{% endif %}">{% trans "Abbrechen" %}</a>
                 </div>
             </form>
         </div></div>

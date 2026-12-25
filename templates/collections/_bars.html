@@ -1,0 +1,8 @@
+{# Horizontal bars for `rows` = [(label, count)], relative to all items. #}
+{% for value, count in rows %}
+<div class="bar-row">
+    <div class="text-truncate" title="{{ value }}">{{ value }}</div>
+    <div class="progress"><div class="progress-bar" role="progressbar" aria-label="{{ value }}" aria-valuenow="{{ count }}" aria-valuemin="0" aria-valuemax="{{ stats.total_items }}" style="width: {% widthratio count stats.total_items 100 %}%"></div></div>
+    <div class="bar-count">{{ count }}</div>
+</div>
+{% endfor %}

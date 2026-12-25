@@ -1,74 +1,46 @@
 {% extends 'base.html' %}
 {% load i18n %}
-{% block title %}{% trans "Ausleihen" %} · {{ collection.name }}{% endblock %}
+{% block title %}{% trans "Ausleihen" %}{% if collection %} · {{ collection.name }}{% endif %} · CMS{% endblock %}
 {% block content %}
+{% if collection %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb">
     <li class="breadcrumb-item"><a href="{% url 'collection_detail' collection.pk %}">{{ collection.name }}</a></li>
     <li class="breadcrumb-item active">{% trans "Ausleihen" %}</li>
 </ol></nav>
-<h1 class="h4 mb-3"><i class="bi bi-arrow-left-right"></i> {% trans "Ausleihen" %} – {{ collection.name }}</h1>
-
-<div class="card shadow-sm mb-3"><div class="card-body">
-    <h2 class="h6 text-muted">{% trans "Aktuell verliehen" %} ({{ open_loans|length }})</h2>
-    {% if open_loans %}
-    <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 table-stack">
-            <thead><tr>
-                <th>{% trans "Gegenstand" %}</th><th>{% trans "Art" %}</th>
-                <th>{% trans "Verliehen an" %}</th><th>{% trans "Seit" %}</th>
-                <th>{% trans "Rückgabe bis" %}</th>
-                <th>{% trans "Notiz" %}</th><th></th>
-            </tr></thead>
-            <tbody>
-                {% for loan in open_loans %}
-                <tr>
-                    <td data-label="{% trans 'Gegenstand' %}"><a href="{% url 'item_detail' collection.pk loan.item.pk %}">{{ loan.item }}</a></td>
-                    <td data-label="{% trans 'Art' %}">{% if loan.item.item_type %}{{ loan.item.item_type }}{% else %}–{% endif %}</td>
-                    <td data-label="{% trans 'Verliehen an' %}">{{ loan.borrower }}</td>
-                    <td data-label="{% trans 'Seit' %}">{{ loan.lent_at }}</td>
-                    <td data-label="{% trans 'Rückgabe bis' %}">
-                        {{ loan.due_at|default:"–" }}
-                        {% if loan.is_overdue %}<span class="badge text-bg-danger">{% trans "überfällig" %}</span>{% endif %}
-                    </td>
-                    <td data-label="{% trans 'Notiz' %}" class="text-muted small">{{ loan.note|default:"–" }}</td>
-                    <td class="text-end table-stack-actions">
-                        <div class="d-flex gap-1 justify-content-end flex-wrap">
-                            <a href="{% url 'item_loan_agreement' collection.pk loan.item.pk loan.pk %}" target="_blank"
-                               rel="noopener" class="btn btn-sm btn-outline-secondary"
-                               title="{% trans 'Leihvertrag als PDF' %}">
-                                <i class="bi bi-file-earmark-text"></i> {% trans "Vertrag" %}
-                            </a>
-                            {% if can_edit %}
-                            <form method="post" action="{% url 'item_return' collection.pk loan.item.pk %}" class="d-inline">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-success">
-                                    <i class="bi bi-check2"></i> {% trans "Rückgabe" %}
-                                </button>
-                            </form>
-                            {% endif %}
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+{% endif %}
+<div class="page-head">
+    <div>
+        <h1 class="h3">{% trans "Ausleihen" %}</h1>
+        <p class="text-muted mb-0">{% if collection %}{{ collection.name }}{% else %}{% trans "Alles, was gerade verliehen ist – Überfälliges steht oben." %}{% endif %}</p>
     </div>
-    {% else %}
-    <p class="text-muted mb-0">{% trans "Zurzeit ist nichts verliehen." %}</p>
-    {% endif %}
+    {% if collection %}<a href="{% url 'loans_overview' %}" class="btn btn-outline-secondary">{% trans "Alle Sammlungen" %}</a>{% endif %}
+</div>
+
+{% if open_loans %}
+<div class="card mb-3"><div class="card-body">
+    <h2 class="h6 mb-0">{% trans "Aktuell verliehen" %} ({{ open_loans|length }})</h2>
+    {% if collection %}{% include 'collections/_loan_rows.html' with loans=open_loans %}
+    {% else %}{% include 'collections/_loan_rows.html' with loans=open_loans show_collection=True %}{% endif %}
 </div></div>
+{% else %}
+<div class="empty-state mb-3">
+    <i class="bi bi-arrow-left-right"></i>
+    <h2 class="h5">{% trans "Zurzeit ist nichts verliehen." %}</h2>
+    <p>{% trans "Zum Verleihen öffnest du einen Gegenstand und tippst auf „Verleihen“." %}</p>
+</div>
+{% endif %}
 
 {% if closed_loans %}
-<div class="card shadow-sm"><div class="card-body">
-    <h2 class="h6 text-muted">{% trans "Frühere Ausleihen" %}</h2>
-    <ul class="small text-muted mb-0 ps-3">
+<details class="more">
+    <summary>{% trans "Frühere Ausleihen" %} ({{ closed_loans|length }})</summary>
+    <div class="more-body"><ul class="row-list">
         {% for loan in closed_loans %}
-        <li>
-            <a href="{% url 'item_detail' collection.pk loan.item.pk %}">{{ loan.item }}</a>
-            – {{ loan.borrower }} ({{ loan.lent_at }} – {{ loan.returned_at }})
-        </li>
+        <li><div class="row-main">
+            <a href="{% url 'item_detail' loan.item.collection_id loan.item.pk %}">{{ loan.item }}</a>
+            <div class="row-sub">{{ loan.borrower }}, {{ loan.lent_at|date:"SHORT_DATE_FORMAT" }} – {{ loan.returned_at|date:"SHORT_DATE_FORMAT" }}</div>
+        </div></li>
         {% endfor %}
-    </ul>
-</div></div>
+    </ul></div>
+</details>
 {% endif %}
 {% endblock %}

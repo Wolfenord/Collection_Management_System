@@ -1,5 +1,6 @@
 // Per-device column visibility for the items table. The server always renders
-// every column; this hides the ones the user unticked. Choice is remembered in
+// every column; this hides the ones the user unticked (quick editing
+// shows them all, so empty columns can be filled). Choice is remembered in
 // localStorage per collection. New columns default to visible (we only store
 // the *hidden* set), so adding a field later doesn't silently hide it.
 (function () {
@@ -12,8 +13,12 @@
         const checks = Array.from(menu.querySelectorAll('[data-col-toggle]'));
 
         function loadHidden() {
-            try { return new Set(JSON.parse(localStorage.getItem(storeKey) || '[]')); }
-            catch (e) { return new Set(); }
+            try {
+                const stored = localStorage.getItem(storeKey);
+                if (stored !== null) return new Set(JSON.parse(stored));
+            } catch (e) { /* fall through to the default */ }
+            // Nothing chosen yet: long texts and empty columns start hidden.
+            return new Set((menu.getAttribute('data-default-hidden') || '').split(',').filter(Boolean));
         }
         function saveHidden(set) {
             try { localStorage.setItem(storeKey, JSON.stringify(Array.from(set))); }
@@ -22,7 +27,7 @@
 
         function applyColumn(key, visible) {
             table.querySelectorAll('[data-col="' + CSS.escape(key) + '"]').forEach(function (el) {
-                el.classList.toggle('d-none', !visible);
+                el.classList.toggle('col-hidden', !visible);
             });
         }
 

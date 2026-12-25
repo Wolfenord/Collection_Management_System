@@ -127,7 +127,9 @@ class ApprovalAuthenticationForm(AuthenticationForm):
     """
 
     def confirm_login_allowed(self, user):
-        if user.approval_status == User.APPROVAL_PENDING:
+        # Superusers come from ``createsuperuser``, not from the registration page,
+        # so nobody could ever approve the very first one.
+        if user.approval_status == User.APPROVAL_PENDING and not user.is_superuser:
             raise forms.ValidationError(
                 _('Dein Konto wurde noch nicht freigegeben. Ein Administrator '
                   'muss deine Registrierung erst bestätigen.'),

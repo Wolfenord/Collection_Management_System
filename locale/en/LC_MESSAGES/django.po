@@ -3514,3 +3514,599 @@ msgstr ""
 #: templates/registration/register.html:30
 msgid "Schon ein Konto?"
 msgstr "Already have an account?"
+
+msgid "Musik"
+msgstr "Music"
+
+msgid "Buch"
+msgstr "Book"
+
+msgid "generalüberholt"
+msgstr "refurbished"
+
+msgid "beschädigt"
+msgstr "damaged"
+
+msgid "Taschenbuch"
+msgstr "Paperback"
+
+msgid "Gebunden"
+msgstr "Hardcover"
+
+msgid "E-Book"
+msgstr "E-book"
+
+msgid "Hörbuch"
+msgstr "Audiobook"
+
+msgid "kostenloser Versand"
+msgstr "free shipping"
+
+msgid "(Verleiher im Systemeinstellungen → Impressum hinterlegen)"
+msgstr "(set the lender under System settings → Imprint)"
+
+msgid "Leihvertrag"
+msgstr "Loan agreement"
+
+msgid "über die leihweise Überlassung des unten bezeichneten Gegenstands."
+msgstr "for the loan of the item described below."
+
+msgid "Verleiher"
+msgstr "Lender"
+
+msgid "Entleiher"
+msgstr "Borrower"
+
+msgid "Leihgegenstand"
+msgstr "Item on loan"
+
+#, python-format
+msgid "Sammlung: %(name)s"
+msgstr "Collection: %(name)s"
+
+#, python-format
+msgid "Bezeichnung: %(name)s"
+msgstr "Name: %(name)s"
+
+#, python-format
+msgid "Art: %(type)s"
+msgstr "Type: %(type)s"
+
+#, python-format
+msgid "Kennung: %(code)s"
+msgstr "Code: %(code)s"
+
+#, python-format
+msgid "ID: %(id)s"
+msgstr "ID: %(id)s"
+
+msgid "Konditionen"
+msgstr "Terms"
+
+#, python-format
+msgid "Verliehen am: %(date)s"
+msgstr "Lent on: %(date)s"
+
+#, python-format
+msgid "Rückgabe vereinbart bis: %(date)s"
+msgstr "Agreed return by: %(date)s"
+
+msgid "Rückgabe: nach Vereinbarung."
+msgstr "Return: as agreed."
+
+#, python-format
+msgid "Notiz: %(note)s"
+msgstr "Note: %(note)s"
+
+msgid ""
+"Der Entleiher bestätigt, den Gegenstand in einwandfreiem Zustand erhalten zu"
+" haben, und verpflichtet sich, ihn pfleglich zu behandeln und fristgerecht "
+"sowie im ursprünglichen Zustand zurückzugeben. Für Verlust oder Beschädigung"
+" während der Leihdauer haftet der Entleiher."
+msgstr ""
+"The borrower confirms having received the item in perfect condition and "
+"undertakes to treat it with care and to return it on time and in its "
+"original condition. The borrower is liable for loss or damage during the "
+"loan period."
+
+#, python-format
+msgid "Ort, Datum: ______________________, %(today)s"
+msgstr "Place, date: ______________________, %(today)s"
+
+msgid "Unterschrift Verleiher"
+msgstr "Signature of lender"
+
+msgid "Unterschrift Entleiher"
+msgstr "Signature of borrower"
+
+msgid "Live-Angebote im Preisvergleich"
+msgstr "Live offers in the price comparison"
+
+msgid "Discogs-Token (Musik-Angebote)"
+msgstr "Discogs token (music offers)"
+
+msgid ""
+"Persönlicher Zugriffstoken von discogs.com (Einstellungen → Developers). "
+"Schaltet Live-Angebote für Musik/Tonträger frei. Leer = Discogs wird nicht "
+"abgefragt."
+msgstr ""
+"Personal access token from discogs.com (Settings → Developers). Enables live"
+" offers for music. Empty = Discogs is not queried."
+
+msgid "eBay App-ID (Client-ID)"
+msgstr "eBay App ID (client ID)"
+
+msgid ""
+"Aus dem kostenlosen eBay-Entwicklerkonto (developer.ebay.com → „Application "
+"Keys\", Production). Schaltet echte eBay-Angebote (mit Bild, Preis, Zustand)"
+" im Preisvergleich frei. Leer = eBay wird nicht abgefragt."
+msgstr ""
+"From the free eBay developer account (developer.ebay.com → \"Application "
+"Keys\", Production). Enables real eBay offers (with picture, price, "
+"condition) in the price comparison. Empty = eBay is not queried."
+
+msgid "eBay Cert-ID (Client-Secret)"
+msgstr "eBay Cert ID (client secret)"
+
+msgid ""
+"Das zur App-ID gehörende Client-Secret (Cert-ID) aus dem eBay-"
+"Entwicklerkonto. Wird nur serverseitig für die Anmeldung an der eBay-API "
+"verwendet."
+msgstr ""
+"The client secret (Cert ID) belonging to the App ID from the eBay developer "
+"account. Only used on the server to sign in to the eBay API."
+
+msgid "Jahr (neueste zuerst)"
+msgstr "Year (newest first)"
+
+msgid "Jahr (älteste zuerst)"
+msgstr "Year (oldest first)"
+
+msgid ""
+"Meta-Suche über hunderte Antiquariate & Gebraucht-Händler weltweit — am "
+"genauesten mit ISBN."
+msgstr ""
+"Meta search across hundreds of antiquarian & used book sellers worldwide — "
+"most accurate with an ISBN."
+
+msgid "Jahr von"
+msgstr "Year from"
+
+msgid "Jahr bis"
+msgstr "Year to"
+
+#, python-format
+msgid "%(user)s hat „%(collection)s“ zum Bearbeiten für dich freigegeben."
+msgstr "%(user)s shared “%(collection)s” with you for editing."
+
+#, python-format
+msgid "%(user)s hat „%(collection)s“ für dich freigegeben."
+msgstr "%(user)s shared “%(collection)s” with you."
+
+#, python-format
+msgid "Neue Registrierung: „%(username)s“ wartet auf Freigabe."
+msgstr "New registration: “%(username)s” is waiting for approval."
+
+msgid "Kontakt / Anschrift"
+msgstr "Contact / address"
+
+msgid "Reihenfolge"
+msgstr "Order"
+
+msgid "Anzeige & Suche"
+msgstr "Display & search"
+
+msgid "Ausleihen & Papierkorb"
+msgstr "Loans & trash"
+
+msgid "Benutzer & Registrierung"
+msgstr "Users & registration"
+
+msgid "Datenbanken & Preissuche"
+msgstr "Databases & price search"
+
+msgid "Dateien"
+msgstr "Files"
+
+msgid "Ankündigung & Wartung"
+msgstr "Announcement & maintenance"
+
+msgid "Schnittstelle (API)"
+msgstr "Interface (API)"
+
+msgid "Weitere Einstellungen"
+msgstr "More settings"
+
+msgid "Art aktualisiert."
+msgstr "Type updated."
+
+msgid "Art bearbeiten"
+msgstr "Edit type"
+
+#, python-format
+msgid "Art „%(name)s“ wurde entfernt."
+msgstr "Type “%(name)s” was removed."
+
+#, python-format
+msgid "Art „%(name)s“"
+msgstr "Type “%(name)s”"
+
+#, python-format
+msgid ""
+"%(count)s Gegenstand/Gegenstände verlieren dadurch ihre Art-Zuordnung (die "
+"Gegenstände selbst bleiben erhalten)."
+msgstr ""
+"%(count)s item(s) will lose their type (the items themselves are kept)."
+
+msgid "Diese Art wird gelöscht. Es sind keine Gegenstände zugeordnet."
+msgstr "This type will be deleted. No items are assigned to it."
+
+msgid "Gegenstand hinzugefügt. Weiter mit dem nächsten."
+msgstr "Item added. On to the next one."
+
+#, python-format
+msgid "„%(item)s“ hinzugefügt."
+msgstr "“%(item)s” added."
+
+msgid "Unbekanntes Feld."
+msgstr "Unknown field."
+
+msgid "Dieses Feld kann nur im Formular bearbeitet werden."
+msgstr "This field can only be edited in the form."
+
+msgid "Als verliehen markiert. Leihvertrag wird geöffnet."
+msgstr "Marked as lent. Opening the loan agreement."
+
+msgid ""
+"Lege zuerst eine Sammlung an – danach kannst du Gegenstände hinzufügen."
+msgstr "Create a collection first – then you can add items."
+
+msgid "In den Papierkorb"
+msgstr "Move to trash"
+
+#, python-format
+msgid "%(count)s Gegenstand/Gegenstände wiederhergestellt."
+msgstr "%(count)s item(s) restored."
+
+msgid "Taste / springt hierher"
+msgstr "Press / to jump here"
+
+msgid "Konto und Einstellungen"
+msgstr "Account and settings"
+
+msgid "Sprache und Darstellung"
+msgstr "Language and appearance"
+
+msgid "Rundgang starten"
+msgstr "Start tour"
+
+msgid "Menü"
+msgstr "Menu"
+
+msgid "Hauptnavigation"
+msgstr "Main navigation"
+
+msgid "Übersicht"
+msgstr "Overview"
+
+msgid "Schnellzugriff"
+msgstr "Quick access"
+
+#, python-format
+msgid "Häufigste Werte: %(field)s"
+msgstr "Most frequent values: %(field)s"
+
+#, python-format
+msgid "Hallo, %(name)s"
+msgstr "Hello, %(name)s"
+
+msgid ""
+"Dein Überblick: Anzahl der Sammlungen, Gegenstände insgesamt und der "
+"Gesamtwert über alle Preisfelder."
+msgstr ""
+"Your overview: number of collections, total items and the total value across"
+" all price fields."
+
+msgid "Gesamtwert"
+msgstr "Total value"
+
+msgid "Lege deine erste Sammlung an"
+msgstr "Create your first collection"
+
+msgid ""
+"Wähle eine Vorlage, zum Beispiel Bücher oder Filme. Alle passenden Felder "
+"sind dann schon da, und du kannst sofort loslegen."
+msgstr ""
+"Pick a template, for example books or movies. All the right fields are "
+"already there, so you can start right away."
+
+msgid "Alle ansehen"
+msgstr "View all"
+
+msgid "Zuletzt hinzugefügt"
+msgstr "Recently added"
+
+msgid "Prüfe die Schreibweise oder suche nach einem kürzeren Wortteil."
+msgstr "Check the spelling or search for a shorter part of the word."
+
+msgid "Verleihen"
+msgstr "Lend"
+
+msgid "Mehr"
+msgstr "More"
+
+msgid "Leihvertrag (PDF)"
+msgstr "Loan agreement (PDF)"
+
+msgid "Noch leer:"
+msgstr "Still empty:"
+
+#, python-format
+msgid "„%(item)s“ verleihen"
+msgstr "Lend “%(item)s”"
+
+msgid "Kontakt, Notiz und Leihvertrag"
+msgstr "Contact, note and loan agreement"
+
+msgid "Kontakt / Anschrift (für Leihvertrag, optional)"
+msgstr "Contact / address (for the loan agreement, optional)"
+
+msgid "Leihvertrag als PDF erstellen"
+msgstr "Create loan agreement as PDF"
+
+msgid "Was möchtest du sammeln?"
+msgstr "What would you like to collect?"
+
+msgid "Nur Grundfelder"
+msgstr "Basic fields only"
+
+msgid ""
+"Die Vorlage legt passende Felder an. Du kannst sie später jederzeit ändern."
+msgstr ""
+"The template creates matching fields. You can change them at any time."
+
+msgid "Felder einer vorhandenen Sammlung übernehmen"
+msgstr "Copy the fields of an existing collection"
+
+msgid "Option eingeben und „+\" klicken oder Enter"
+msgstr "Type an option and click \"+\" or press Enter"
+
+msgid ""
+"Diese Optionen erscheinen später als Auswahlliste beim Gegenstand. Die "
+"Reihenfolge folgt der Eingabe."
+msgstr ""
+"These options appear as a list on the item form, in the order you enter "
+"them."
+
+msgid "Filter und Sortierung"
+msgstr "Filters and sorting"
+
+msgid "Jahr-Filter & -Sortierung wirken auf die gefundenen Angebote."
+msgstr "Year filter & sorting apply to the offers found."
+
+msgid "Live-Angebote"
+msgstr "Live offers"
+
+msgid "Über mehrere Plattformen gebündelt und dedupliziert."
+msgstr "Combined across several platforms, without duplicates."
+
+msgid "Angaben ohne Gewähr"
+msgstr "No guarantee of accuracy"
+
+msgid "Plattform:"
+msgstr "Platform:"
+
+msgid "Kategorie:"
+msgstr "Category:"
+
+msgid "Angebot"
+msgstr "Offer"
+
+msgid "Händler"
+msgstr "Seller"
+
+msgid ""
+"Live von den jeweiligen Plattformen (offizielle APIs bzw. öffentliche "
+"Suchergebnisse) geladen und zwischengespeichert. Preise/Verfügbarkeit können"
+" abweichen – maßgeblich ist die Plattform."
+msgstr ""
+"Loaded live from the platforms (official APIs or public search results) and "
+"cached. Prices/availability may differ – the platform is authoritative."
+
+msgid "Aktuell keine Live-Angebote gefunden. Nutze die Plattform-Links unten."
+msgstr "No live offers found right now. Use the platform links below."
+
+msgid "In dieser Sammlung suchen…"
+msgstr "Search this collection…"
+
+msgid ""
+"Suche oder filtere nach deinen Feldern. Der so entstehende Link lässt sich "
+"teilen und als QR-Code nutzen."
+msgstr ""
+"Search or filter by your fields. The resulting link can be shared and used "
+"as a QR code."
+
+msgid "In einer anderen Sammlung anlegen"
+msgstr "Create in a different collection"
+
+msgid "Automatisch ausfüllen"
+msgstr "Fill in automatically"
+
+msgid "Titel, Name oder ISBN/EAN …"
+msgstr "Title, name or ISBN/EAN …"
+
+msgid ""
+"Speichern und sofort den nächsten Gegenstand anlegen (Art und Ort bleiben "
+"vorbelegt)"
+msgstr ""
+"Save and add the next item right away (type and location stay filled in)"
+
+msgid "Speichern & nächster"
+msgstr "Save & next"
+
+#, python-format
+msgid "geteilt von %(owner)s"
+msgstr "shared by %(owner)s"
+
+msgid "du darfst bearbeiten"
+msgstr "you can edit"
+
+msgid "du kannst nur ansehen"
+msgstr "you can view only"
+
+msgid ""
+"Hier findest du alles Weitere: Teilen, Export, Etiketten, Sicherung, "
+"Papierkorb und Einstellungen."
+msgstr ""
+"Everything else is here: sharing, export, labels, backup, trash and "
+"settings."
+
+msgid "Für die gefilterte Auswahl"
+msgstr "For the filtered selection"
+
+msgid "Als Excel exportieren"
+msgstr "Export to Excel"
+
+msgid "Etiketten drucken (PDF)"
+msgstr "Print labels (PDF)"
+
+msgid "QR-Code dieser Liste"
+msgstr "QR code of this list"
+
+msgid "Link kopieren"
+msgstr "Copy link"
+
+msgid "Excel/CSV importieren"
+msgstr "Import Excel/CSV"
+
+msgid "Sicherung herunterladen"
+msgstr "Download backup"
+
+msgid "Name und Beschreibung"
+msgstr "Name and description"
+
+msgid "Sammlung löschen"
+msgstr "Delete collection"
+
+msgid "Aus Versehen gelöscht?"
+msgstr "Deleted by mistake?"
+
+msgid "Rückgängig"
+msgstr "Undo"
+
+msgid "Sortieren"
+msgstr "Sort"
+
+msgid "Neueste zuerst"
+msgstr "Newest first"
+
+msgid "Darstellung"
+msgstr "Layout"
+
+msgid "Karten"
+msgstr "Cards"
+
+msgid "Tabelle"
+msgstr "Table"
+
+msgid "Filter entfernen"
+msgstr "Remove filter"
+
+msgid "Auswählen"
+msgstr "Select"
+
+msgid "Zellen direkt in der Tabelle bearbeiten (ohne Detailseite)"
+msgstr "Edit cells directly in the table (without the detail page)"
+
+msgid "Schnell bearbeiten"
+msgstr "Quick edit"
+
+msgid "Sichtbare Spalten wählen (wird pro Gerät gemerkt)"
+msgstr "Choose visible columns (remembered per device)"
+
+msgid "Spalten"
+msgstr "Columns"
+
+msgid "Alle anzeigen"
+msgstr "Show all"
+
+msgid "Direkt bearbeiten"
+msgstr "Edit directly"
+
+msgid ""
+"Erfasse sie einzeln, per Scan oder übernimm eine vorhandene Liste aus Excel."
+msgstr "Add them one by one, by scanning, or bring in an existing Excel list."
+
+msgid "Felder sind die Angaben, die du zu jedem Gegenstand speicherst."
+msgstr "Fields are the details you store for each item."
+
+msgid ""
+"Arten sind optional: Sie teilen Gegenstände ein und können eigene "
+"Pflichtfelder haben."
+msgstr ""
+"Types are optional: they group items and can have their own required fields."
+
+#, python-format
+msgid ""
+"Beim Anlegen eines Gegenstands gibt es <strong>eine</strong> Suchleiste, die"
+" Titel/Name <strong>und</strong> Codes (ISBN/EAN) annimmt – <strong>alle "
+"verfügbaren Datenbanken</strong> (%(sources)s) werden durchsucht. Befüllt "
+"wird jedes Feld, dem eine Zuordnung gegeben wurde (Feld bearbeiten → "
+"„Automatisch befüllen mit“)."
+msgstr ""
+"When adding an item there is <strong>one</strong> search bar that accepts "
+"titles/names <strong>and</strong> codes (ISBN/EAN) – <strong>all available "
+"databases</strong> (%(sources)s) are searched. Every field with a mapping is"
+" filled in (edit field → “Fill automatically with”)."
+
+msgid "Alles, was gerade verliehen ist – Überfälliges steht oben."
+msgstr "Everything currently lent out – overdue items come first."
+
+msgid "Alle Sammlungen"
+msgstr "All collections"
+
+msgid "Zum Verleihen öffnest du einen Gegenstand und tippst auf „Verleihen“."
+msgstr "To lend something, open an item and tap “Lend”."
+
+msgid "Leihvertrag als PDF"
+msgstr "Loan agreement as PDF"
+
+msgid "Vertrag"
+msgstr "Agreement"
+
+msgid "Zurück"
+msgstr "Returned"
+
+msgid ""
+"Halte ein Etikett, einen Barcode oder eine ISBN vor die Kamera. Bekannte "
+"Gegenstände öffnen sich sofort, neue kannst du direkt anlegen."
+msgstr ""
+"Hold a label, a barcode or an ISBN in front of the camera. Known items open "
+"immediately, new ones can be added right away."
+
+#, python-format
+msgid "Mehrere Treffer für „%(code)s“"
+msgstr "Several matches for “%(code)s”"
+
+#, python-format
+msgid "„%(code)s“ ist noch in keiner Sammlung."
+msgstr "“%(code)s” is not in any collection yet."
+
+#, python-format
+msgid "In „%(name)s“ anlegen"
+msgstr "Add to “%(name)s”"
+
+msgid "Preise suchen"
+msgstr "Search prices"
+
+msgid "Kamera starten"
+msgstr "Start camera"
+
+msgid "Oder Code eintippen"
+msgstr "Or type the code"
+
+msgid "Aktuell"
+msgstr "Current"
+
+msgid "Ersetzen durch"
+msgstr "Replace with"

@@ -10,10 +10,11 @@
     document.addEventListener('DOMContentLoaded', function () {
         const inputs = document.querySelectorAll('input[data-scan]');
         const findBtn = document.getElementById('scanFind');
-        if ((!inputs.length && !findBtn) || !window.Html5Qrcode) return;
+        const scanPage = document.getElementById('scanPage');
+        if ((!inputs.length && !findBtn && !scanPage) || !window.Html5Qrcode) return;
 
         const modalEl = document.getElementById('scanModal');
-        const modal = window.bootstrap ? new window.bootstrap.Modal(modalEl) : null;
+        const modal = window.bootstrap && modalEl ? new window.bootstrap.Modal(modalEl) : null;
         const errorBox = document.getElementById('scanError');
         const F = window.Html5QrcodeSupportedFormats;
         let scanner = null;
@@ -35,26 +36,34 @@
 
         // Wrap each input in a Bootstrap input-group and add the camera button.
         inputs.forEach(function (input) {
-            const group = document.createElement('div');
-            group.className = 'input-group';
-            input.parentNode.insertBefore(group, input);
-            group.appendChild(input);
+            // Reuse an existing input group (search bar with its own button).
+            let group = input.closest('.input-group');
+            if (!group) {
+                group = document.createElement('div');
+                group.className = 'input-group';
+                input.parentNode.insertBefore(group, input);
+                group.appendChild(input);
+            }
 
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'btn btn-outline-secondary';
             btn.title = gettext('Mit Kamera scannen');
-            btn.innerHTML = '<i class="bi bi-camera"></i>';
+            btn.setAttribute('aria-label', btn.title);
+            btn.innerHTML = '<i class="bi bi-upc-scan"></i>';
             btn.addEventListener('click', function () {
                 targetInput = input;
                 findUrl = null;
                 if (modal) modal.show();
             });
-            group.appendChild(btn);
+            input.after(btn);
         });
 
+        let decoded = false;
         function onDecode(text) {
             if (findUrl) {
+                if (decoded) return;  // the camera keeps reading while the page loads
+                decoded = true;
                 window.location.href = findUrl + '?code=' + encodeURIComponent(text);
                 return;
             }
@@ -86,6 +95,15 @@
             }
         }
 
+        // The frame grows with the preview, so a barcode that fills the picture
+        // still fits inside it (the library needs at least 50 px).
+        function scanBox(width, height) {
+            return {
+                width: Math.max(50, Math.floor(width * 0.85)),
+                height: Math.max(50, Math.floor(height * 0.6)),
+            };
+        }
+
         function start() {
             errorBox.classList.add('d-none');
             scanner = new window.Html5Qrcode('scanRegion', {
@@ -95,15 +113,17 @@
             // pinning a deviceId or forcing a zoom, so the device decides.
             scanner.start(
                 { facingMode: 'environment' },
-                { fps: 10, qrbox: { width: 260, height: 160 } },
+                { fps: 10, qrbox: scanBox },
                 onDecode,
                 function () {}
             ).then(function () {
                 enableAutofocus(document.querySelector('#scanRegion video'));
             }).catch(function (err) {
-                errorBox.textContent = gettext('Kamera nicht verfügbar:') + ' ' +
-                    (err && err.message ? err.message : err) + ' – ' +
-                    gettext('du kannst den Code auch manuell eingeben.');
+                const blocked = /NotAllowed|Permission/i.test(String(err && err.name) + String(err));
+                errorBox.textContent = (blocked
+                    ? gettext('Der Kamerazugriff ist blockiert. Erlaube ihn in den Browser-Einstellungen für diese Seite.')
+                    : gettext('Auf diesem Gerät wurde keine nutzbare Kamera gefunden.')) + ' ' +
+                    gettext('Du kannst den Code auch eintippen.');
                 errorBox.classList.remove('d-none');
             });
         }
@@ -113,6 +133,17 @@
                 scanner.stop().then(function () { scanner.clear(); }).catch(function () {});
                 scanner = null;
             }
+        }
+
+        // Dedicated scan page: the camera runs in the page itself.
+        if (scanPage) {
+            findUrl = scanPage.getAttribute('data-find-url');
+            const again = document.getElementById('scanAgain');
+            again.addEventListener('click', function () {
+                again.classList.add('d-none');
+                start();
+            });
+            if (scanPage.hasAttribute('data-autostart')) start();
         }
 
         if (modalEl) {

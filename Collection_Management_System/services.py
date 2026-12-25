@@ -5,7 +5,8 @@ from __future__ import annotations
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from .models import Collection, FieldDefinition, FieldType, ItemType
+from .models import (GALLERY_KEY, Collection, CollectionShare, FieldDefinition, FieldType,
+                     ItemAsset, ItemType)
 
 # Standard columns every new collection starts with. The mandatory item ID
 # (Item.id) and "Art" (Item.item_type) are structural and not listed here.
@@ -64,7 +65,7 @@ PRESETS: dict[str, dict] = {
             ('genre', _('Kategorien / Genre'), FieldType.TEXT, False, {'lookup_attribute': 'categories'}),
             ('sprache', _('Sprache'), FieldType.TEXT, False, {'lookup_attribute': 'language'}),
             ('isbn', _('ISBN'), FieldType.ISBN, False, {'lookup_attribute': 'isbn'}),  # query field (scannable)
-            ('cover_url', _('Cover (URL)'), FieldType.URL, False, {'lookup_attribute': 'cover_url'}),
+            ('bild', _('Cover / Bild'), FieldType.IMAGE, False, {'lookup_attribute': 'cover_url'}),
             ('ort', _('Ort / Platz'), FieldType.TEXT, False, {}),
             ('preis', _('Preis'), FieldType.PRICE, False, {}),
         ],
@@ -185,6 +186,27 @@ def collections_for_user(user):
         .distinct()
         .select_related('owner')
     )
+
+
+def editable_collections(user):
+    """Collections the user may add items to (owned or shared for editing)."""
+    return (
+        Collection.objects.filter(
+            Q(owner=user) | Q(shares__user=user, shares__permission=CollectionShare.Permission.EDIT))
+        .distinct()
+        .select_related('owner')
+    )
+
+
+def attach_covers(collections, count: int = 4) -> None:
+    """Set ``collection.covers`` to the newest few item pictures of each one."""
+    for collection in collections:
+        image_keys = [f.key for f in collection.fields.all() if f.field_type == FieldType.IMAGE]
+        assets = (ItemAsset.objects
+                  .filter(item__collection=collection, item__deleted_at__isnull=True,
+                          field_key__in=[*image_keys, GALLERY_KEY])
+                  .order_by('-uploaded_at')[:count])
+        collection.covers = [asset.file.url for asset in assets]
 
 
 def copy_structure(source: Collection, target: Collection) -> None:

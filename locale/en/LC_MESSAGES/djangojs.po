@@ -192,3 +192,41 @@ msgstr "No camera found."
 #: static/js/scanner.js:108
 msgid "du kannst den Code auch manuell eingeben."
 msgstr "you can also enter the code manually."
+
+msgid ""
+"Der Kamerazugriff ist blockiert. Erlaube ihn in den Browser-Einstellungen "
+"für diese Seite."
+msgstr ""
+"Camera access is blocked. Allow it for this site in your browser settings."
+
+msgid "Auf diesem Gerät wurde keine nutzbare Kamera gefunden."
+msgstr "No usable camera was found on this device."
+
+msgid "Du kannst den Code auch eintippen."
+msgstr "You can also type the code."
+
+msgid "Entfernen"
+msgstr "Remove"
+
+msgid "Noch keine Optionen."
+msgstr "No options yet."
+
+#, python-format
+msgid ""
+"Tipp: Titel/Name oder Code (ISBN/EAN) eingeben oder scannen – die Felder "
+"werden automatisch aus %(provider)s befüllt."
+msgstr ""
+"Tip: enter or scan a title/name or code (ISBN/EAN) – the fields are filled "
+"automatically from %(provider)s."
+
+msgid "Ja"
+msgstr "Yes"
+
+msgid "Nein"
+msgstr "No"
+
+msgid "Speichern fehlgeschlagen."
+msgstr "Saving failed."
+
+msgid "Netzwerkfehler."
+msgstr "Network error."
