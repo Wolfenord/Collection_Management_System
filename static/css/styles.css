@@ -436,6 +436,9 @@ code { color: var(--cms-muted); }
 }
 .bulk-bar.is-open { display: flex; }
 
+#itemsTable td[data-type="price"] { white-space: nowrap; }
+#itemsTable td img { max-width: none; border-radius: 4px !important; }
+
 /* Columns switched off by the user (columns.js); quick editing shows them all. */
 #itemsTable:not(.inline-mode) .col-hidden { display: none !important; }
 
