@@ -1271,7 +1271,7 @@ def _live_offers(request, query):
     providers = active_providers(query)
     if not providers:
         logger.info('Live offers: no provider matches query (kind=%r, code=%r, q=%r). '
-                    'Check that book_offers_enabled/discogs_token are set and the kind fits.',
+                    'Check that book_offers_enabled/booklooker_api_key/discogs_token are set and the kind fits.',
                     query.kind, query.code, query.q)
         return None
     logger.info('Live offers: %s provider(s) active for kind=%r: %s',

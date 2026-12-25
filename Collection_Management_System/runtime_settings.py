@@ -213,7 +213,8 @@ REGISTRY: dict[str, SettingDef] = {
             help_text=_('Wenn aktiv, holt der Preisvergleich echte Angebote (Titel, Zustand, '
                         'Preis, Händler) direkt vom Server und zeigt sie inline an – zusätzlich '
                         'zu den Plattform-Links. Nur für Plattformen mit offizieller API und '
-                        'hinterlegtem Zugang (aktuell Discogs). Angaben ohne Gewähr.'),
+                        'hinterlegtem Zugang (Discogs, eBay, Booklooker) sowie, falls '
+                        'eingeschaltet, AbeBooks und ZVAB. Angaben ohne Gewähr.'),
             kind='bool', default=False,
         ),
         SettingDef(
@@ -242,10 +243,20 @@ REGISTRY: dict[str, SettingDef] = {
             kind='str', default='', max_length=120,
         ),
         SettingDef(
+            key='booklooker_api_key',
+            label=_('Booklooker-API-Schlüssel (Buch-Angebote)'),
+            help_text=_('Persönlicher API-Key aus dem Booklooker-Konto (Persönliche Daten → '
+                        'API Key; der Zugang muss dort beantragt werden). Schaltet '
+                        'Booklooker-Angebote für Bücher über die offizielle API frei '
+                        '(kostenlos bis 50 Suchen pro 10 Minuten). Leer = Booklooker wird '
+                        'nicht abgefragt.'),
+            kind='str', default='', max_length=128,
+        ),
+        SettingDef(
             key='book_offers_enabled',
-            label=_('Buch-Angebote bündeln (Booklooker, AbeBooks, ZVAB)'),
-            help_text=_('Durchsucht mehrere Buch-/Antiquariatsplattformen (Booklooker, '
-                        'AbeBooks, ZVAB) gleichzeitig nach ISBN oder Titel – neue & '
+            label=_('Buch-Angebote bündeln (AbeBooks, ZVAB)'),
+            help_text=_('Durchsucht mehrere Buch-/Antiquariatsplattformen '
+                        '(AbeBooks, ZVAB) gleichzeitig nach ISBN oder Titel – neue & '
                         'gebrauchte Bücher, antiquarische Werke und Handschriften – und '
                         'zeigt die Angebote gebündelt und dedupliziert an (ViaLibri-artig). '
                         'Benötigt keinen Schlüssel, ruft die Plattformen aber live ab – '

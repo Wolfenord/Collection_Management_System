@@ -169,6 +169,10 @@ Als Staff-Nutzer unter **Systemeinstellungen** (`/settings/`):
   automatischen Befüllung frei. Bücher (DNB, Google Books, Open Library),
   Musik (MusicBrainz), Brettspiele (Wikidata) und generische EAN-Produkte
   (UPCitemdb) funktionieren ohne Schlüssel.
+- Optional **Booklooker-API-Schlüssel** für Live-Angebote im Preisvergleich:
+  im Booklooker-Konto unter „Persönliche Daten → API Key“ beantragen und
+  eintragen, zusätzlich **Live-Angebote** einschalten. Kostenlos sind bis zu
+  50 Suchen pro 10 Minuten; ohne Schlüssel bleibt es beim Link zu Booklooker.
 
 ## Notes
 

@@ -9,6 +9,7 @@ import io
 import json
 import tempfile
 from unittest import mock
+from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -3358,75 +3359,170 @@ class LoanAgreementTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
 
-BOOKLOOKER_HTML = (
-    "<div class=\"articleRow resultlist_productsproduct\"><h2>"
-    "<a href='/B%C3%BCcher/A+T/id/AAA111?zid=x'>"
-    "<span class=\"articleTitleLink\">Erstes Buch</span></a></h2></div>"
-    "<div class=\"articleRow resultlist_productsproduct\">"
-    "<img src='https://images.booklooker.de/x/cover1.jpg'>"
-    "<div class=\"resultList_desc\"><br>ISBN: 123<br>Zustand: gebraucht; gut</div>"
-    "<div class=\"productPrices\"><span class='price'>2,70&nbsp;&euro;</span></div></div>"
-    "<div class=\"articleRow resultlist_productsproduct\"><h2>"
-    "<a href='/B%C3%BCcher/A+T/id/BBB222?zid=y'>"
-    "<span class=\"articleTitleLink\">Zweites Buch</span></a></h2></div>"
-    "<div class=\"articleRow resultlist_productsproduct\">"
-    "<div class=\"resultList_desc\"><br>Zustand: wie neu</div>"
-    "<div class=\"productPrices\"><span class='price'>1,00&nbsp;&euro;</span></div></div>"
-)
+# The docs only guarantee DetailLinkUrl and the extraFields (Condition); the other
+# field names are assumptions the parser tolerates variations of.
+BOOKLOOKER_ARTICLES = [
+    {'Title': 'Erstes Buch', 'Author': 'Hesse, Hermann', 'Publisher': 'Suhrkamp',
+     'Year': '1984', 'Price': '2,70', 'ShippingPrice': '1.95', 'Condition': '2',
+     'ImageUrl': 'https://images.booklooker.de/x/cover1.jpg',
+     'DetailLinkUrl': 'https://www.booklooker.de/app/detail.php?id=AAA111'},
+    {'Title': 'Zweites Buch', 'Price': 1, 'Condition': 'wie neu',
+     'DetailLinkUrl': 'https://www.booklooker.de/app/detail.php?id=BBB222'},
+]
 
 
-class BookOfferScraperTests(TestCase):
+class BooklookerApiTests(TestCase):
+    """Booklooker via its official REST API — every HTTP call is mocked."""
+
     def setUp(self):
+        from django.core.cache import cache
         from . import runtime_settings
+        cache.clear()
+        self.addCleanup(cache.clear)
         runtime_settings.set_setting('live_offers_enabled', True)
-        runtime_settings.set_setting('book_offers_enabled', True)
+        runtime_settings.set_setting('booklooker_api_key', 'geheim')
         self.user = User.objects.create_user('owner', 'o@e.de', 'pw')
         self.client.force_login(self.user)
+        self.calls = []
 
-    def test_parser_extracts_offers(self):
-        from . import offer_providers
-        offers = offer_providers._parse_booklooker(BOOKLOOKER_HTML, 8)
-        self.assertEqual(len(offers), 2)
-        self.assertEqual(offers[0].title, 'Erstes Buch')
-        self.assertEqual(str(offers[0].price), '2.70')
-        self.assertEqual(offers[0].condition, 'gebraucht; gut')
-        self.assertTrue(offers[0].url.endswith('AAA111?zid=x'))
-        self.assertEqual(offers[0].cover, 'https://images.booklooker.de/x/cover1.jpg')
+    def _api(self, *answers):
+        """Patch urlopen: answers are (status, returnValue) pairs or exceptions."""
+        queue = list(answers)
 
-    def test_parser_handles_empty(self):
-        from . import offer_providers
-        self.assertEqual(offer_providers._parse_booklooker('', 8), [])
-        self.assertEqual(offer_providers._parse_booklooker('<html>nix</html>', 8), [])
+        def urlopen(request, timeout=None):
+            url = request if isinstance(request, str) else request.full_url
+            method = 'GET' if isinstance(request, str) else request.get_method()
+            parts = urlsplit(url)
+            self.calls.append((method, parts.path, dict(parse_qsl(parts.query))))
+            self.assertEqual(parts.netloc, 'api.booklooker.de')
+            answer = queue.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(json.dumps(
+                {'status': answer[0], 'returnValue': answer[1]}).encode())
+        return mock.patch('urllib.request.urlopen', side_effect=urlopen)
 
-    def test_fetch_offers_sorts_by_price(self):
-        from . import offer_providers
-        from .price_search import PriceQuery
-        with mock.patch.object(lookup_providers, '_http_get_text', return_value=BOOKLOOKER_HTML):
-            offers = offer_providers.fetch_offers(PriceQuery(code='9783518368121', kind='books'))
-        self.assertEqual([str(o.price) for o in offers], ['1.00', '2.70'])
-
-    def test_booklooker_needs_isbn_or_text(self):
+    def _search(self, **kwargs):
         from . import offer_providers
         from .price_search import PriceQuery
-        with mock.patch.object(lookup_providers, '_http_get_text') as m:
-            self.assertEqual(offer_providers._booklooker(PriceQuery(kind='books'), 8), [])
-        m.assert_not_called()
+        return offer_providers._booklooker(PriceQuery(kind='books', **kwargs), 40)
 
-    def test_disabled_without_toggle(self):
+    def _paths(self):
+        return [path.rsplit('/', 1)[-1] for _method, path, _params in self.calls]
+
+    def test_isbn_search_authenticates_and_parses(self):
+        with self._api(('OK', 'TOK'), ('OK', BOOKLOOKER_ARTICLES)):
+            offers = self._search(code='978-3-518-36812-1')
+        self.assertEqual(self.calls[0], ('POST', '/2.0/authenticate', {'apiKey': 'geheim'}))
+        method, path, params = self.calls[1]
+        self.assertEqual((method, path), ('GET', '/2.0/search'))
+        self.assertEqual(params['token'], 'TOK')
+        self.assertEqual(params['isbn'], '9783518368121')
+        self.assertEqual(params['medium'], 'book')
+        self.assertNotIn('title', params)
+        first, second = offers
+        self.assertEqual(first.title, 'Erstes Buch')
+        self.assertEqual(str(first.price), '2.70')
+        self.assertEqual(first.condition, 'leichte Gebrauchsspuren')
+        self.assertEqual(first.meta_line, 'Hesse, Hermann · Suhrkamp, 1984')
+        self.assertIn('1.95', first.shipping)
+        self.assertEqual(first.cover, 'https://images.booklooker.de/x/cover1.jpg')
+        self.assertTrue(first.url.endswith('id=AAA111'))
+        self.assertEqual(first.platform, 'Booklooker')
+        self.assertEqual(second.condition, 'wie neu')
+
+    def test_text_search_uses_title_and_reuses_token(self):
+        with self._api(('OK', 'TOK'), ('OK', []), ('OK', [])):
+            self.assertEqual(self._search(q='Der Hobbit'), [])
+            self._search(q='Momo')
+        self.assertEqual(self._paths(), ['authenticate', 'search', 'search'])
+        self.assertEqual(self.calls[1][2]['title'], 'Der Hobbit')
+
+    def test_changed_key_gets_its_own_token(self):
+        from . import runtime_settings
+        with self._api(('OK', 'ALT'), ('OK', []), ('OK', 'NEU'), ('OK', [])):
+            self._search(q='Momo')
+            runtime_settings.set_setting('booklooker_api_key', 'anderer')
+            self._search(q='Momo')
+        self.assertEqual(self.calls[3][2]['token'], 'NEU')
+
+    def test_expired_token_is_renewed_once(self):
+        with self._api(('OK', 'ALT'), ('NOK', 'TOKEN_EXPIRED'),
+                       ('OK', 'NEU'), ('OK', BOOKLOOKER_ARTICLES)):
+            self.assertEqual(len(self._search(q='Buch')), 2)
+        self.assertEqual(self.calls[3][2]['token'], 'NEU')
+        self.calls.clear()
+        with self._api(('NOK', 'TOKEN_UNKNOWN'), ('OK', 'X'), ('NOK', 'TOKEN_UNKNOWN')):
+            self.assertEqual(self._search(q='Buch'), [])
+        self.assertEqual(self._paths(), ['search', 'authenticate', 'search'])
+
+    def test_api_errors_yield_no_offers(self):
+        import urllib.error
+        for answers in (
+            [('NOK', 'API_NOT_ENABLED')],
+            [('NOK', 'AUTHENTICATION_FAILED')],
+            [urllib.error.URLError('offline')],
+            [('OK', 'TOK'), ('NOK', 'QUOTA_EXCEEDED')],
+            [('NOK', 'TEMPORARILY_BLOCKED')],   # token still cached from above
+            [TimeoutError()],
+            [('OK', 'unerwartet')],
+        ):
+            with self.subTest(answers=answers), self._api(*answers):
+                self.assertEqual(self._search(code='9783518368121'), [])
+
+    def test_key_never_logged(self):
+        with self.assertLogs('Collection_Management_System.offer_providers', 'WARNING') as logs, \
+                self._api(('NOK', 'AUTHENTICATION_FAILED')):
+            self._search(q='Buch')
+        self.assertNotIn('geheim', '\n'.join(logs.output))
+
+    def test_without_key_no_request_and_no_error(self):
         from . import offer_providers, runtime_settings
         from .price_search import PriceQuery
-        runtime_settings.set_setting('book_offers_enabled', False)
-        with mock.patch.object(lookup_providers, '_http_get_text') as m:
-            offers = offer_providers.fetch_offers(PriceQuery(code='9783518368121', kind='books'))
-        self.assertEqual(offers, [])
-        m.assert_not_called()
+        runtime_settings.set_setting('booklooker_api_key', '')
+        runtime_settings.set_setting('book_offers_enabled', True)  # must not re-enable it
+        query = PriceQuery(code='9783518368121', kind='books')
+        self.assertNotIn('booklooker', [p.key for p in offer_providers.active_providers(query)])
+        with self._api():
+            self.assertEqual(self._search(code='9783518368121'), [])
+        with mock.patch.object(lookup_providers, '_http_get_text', return_value='') as m:
+            resp = self.client.get(reverse('price_search'),
+                                   {'code': '9783518368121', 'kind': 'books'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Booklooker')  # the link-out card remains
+        self.assertFalse([c for c in m.call_args_list if 'booklooker' in c.args[0]])
+        self.assertEqual(self.calls, [])
 
-    def test_price_page_shows_book_offers(self):
-        with mock.patch.object(lookup_providers, '_http_get_text', return_value=BOOKLOOKER_HTML):
+    def test_needs_isbn_or_text(self):
+        with self._api():
+            self.assertEqual(self._search(), [])
+        self.assertEqual(self.calls, [])
+
+    def test_parser_tolerates_shapes(self):
+        from .offer_providers import _parse_booklooker
+        wrapped = {'Count': 2, 'BookList': {'Book': BOOKLOOKER_ARTICLES}}
+        self.assertEqual(len(_parse_booklooker(wrapped, 40)), 2)
+        self.assertEqual(len(_parse_booklooker(wrapped, 1)), 1)
+        for empty in (None, '', [], {}):
+            self.assertEqual(_parse_booklooker(empty, 40), [])
+        offer, = _parse_booklooker(
+            {'title': 'X', 'price': '1.234,50', 'detailLinkUrl': 'javascript:alert(1)'}, 40)
+        self.assertEqual(str(offer.price), '1234.50')
+        self.assertEqual(offer.url, 'https://www.booklooker.de/')
+
+    def test_parser_logs_unknown_field_names(self):
+        from .offer_providers import _parse_booklooker
+        with self.assertLogs('Collection_Management_System.offer_providers', 'WARNING') as logs:
+            _parse_booklooker([{'Bezeichnung': 'X', 'DetailLinkUrl': 'https://x'}], 40)
+        self.assertIn('Bezeichnung', logs.output[0])
+
+    def test_price_page_shows_sorted_offers(self):
+        with self._api(('OK', 'TOK'), ('OK', BOOKLOOKER_ARTICLES)):
             resp = self.client.get(reverse('price_search'),
                                    {'code': '9783518368121', 'kind': 'books'})
         self.assertContains(resp, 'Live-Angebote')
-        self.assertContains(resp, 'Booklooker')
+        body = resp.content.decode()
+        self.assertLess(body.index('Zweites Buch'), body.index('Erstes Buch'))
 
 
 SCHEMA_HTML = (
@@ -3476,12 +3572,8 @@ class OfferAggregationTests(TestCase):
         from . import offer_providers
         from .price_search import PriceQuery
 
-        def fake_text(url):
-            if 'booklooker' in url:
-                return ''  # no booklooker offers in this fixture
-            return SCHEMA_HTML  # abebooks + zvab return identical listings
-
-        with mock.patch.object(lookup_providers, '_http_get_text', side_effect=fake_text):
+        # AbeBooks and ZVAB return identical listings.
+        with mock.patch.object(lookup_providers, '_http_get_text', return_value=SCHEMA_HTML):
             offers = offer_providers.fetch_offers(PriceQuery(code='9783518368121', kind='books'))
         # AbeBooks + ZVAB each return Buch A/Buch B -> deduped to 2, each also_on the other.
         self.assertEqual(len(offers), 2)
@@ -3491,12 +3583,10 @@ class OfferAggregationTests(TestCase):
         from . import offer_providers
         from .price_search import PriceQuery
         labels = {p.label for p in offer_providers.active_providers(PriceQuery(code='1', kind='books'))}
-        self.assertEqual(labels, {'Booklooker', 'AbeBooks', 'ZVAB'})
+        self.assertEqual(labels, {'AbeBooks', 'ZVAB'})
 
     def test_price_page_shows_aggregated_offers(self):
-        def fake_text(url):
-            return '' if 'booklooker' in url else SCHEMA_HTML
-        with mock.patch.object(lookup_providers, '_http_get_text', side_effect=fake_text):
+        with mock.patch.object(lookup_providers, '_http_get_text', return_value=SCHEMA_HTML):
             resp = self.client.get(reverse('price_search'),
                                    {'code': '9783518368121', 'kind': 'books'})
         self.assertContains(resp, 'Live-Angebote')
@@ -3612,10 +3702,8 @@ class OfferPriceFilterTests(TestCase):
         from .price_search import PriceQuery
         runtime_settings.set_setting('live_offers_enabled', True)
         runtime_settings.set_setting('book_offers_enabled', True)
-
-        def fake_text(url):
-            return '' if 'booklooker' in url else SCHEMA_HTML  # Buch A 9.99, Buch B 12.00
-        with mock.patch.object(lookup_providers, '_http_get_text', side_effect=fake_text):
+        # Buch A 9.99, Buch B 12.00
+        with mock.patch.object(lookup_providers, '_http_get_text', return_value=SCHEMA_HTML):
             offers = offer_providers.fetch_offers(
                 PriceQuery(code='9783518368121', kind='books', max_price=Decimal('10')))
         self.assertTrue(all(o.price <= Decimal('10') for o in offers))
