@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
@@ -17,6 +17,11 @@ def _preset_choices():
     return [('', _('— Standardfelder verwenden —'))] + [
         (key, preset['label']) for key, preset in PRESETS.items()
     ]
+
+
+def _next_order(related_manager) -> int:
+    highest = related_manager.aggregate(highest=Max('order'))['highest']
+    return 0 if highest is None else highest + 1
 
 
 class CollectionForm(forms.ModelForm):
@@ -116,6 +121,10 @@ class FieldDefinitionForm(forms.ModelForm):
         self.fields['lookup_attribute'].choices = (
             [('', _('— nicht automatisch befüllen —'))] + lookup_providers.ATTRIBUTES
         )
+        self.fields['order'].label = _('Reihenfolge')
+        if not self.instance.pk or self.instance._state.adding:
+            # New columns go to the end instead of in front of the title.
+            self.initial['order'] = _next_order(collection.fields)
         if self.instance.pk:
             config = self.instance.config or {}
             self.fields['choices_text'].initial = '\n'.join(config.get('choices', []))
@@ -151,6 +160,11 @@ class FieldDefinitionForm(forms.ModelForm):
         return cleaned
 
 
+class _FieldChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return obj.label
+
+
 class ItemTypeForm(forms.ModelForm):
     """Create/edit an "Art" and choose which fields are required for it."""
 
@@ -167,9 +181,12 @@ class ItemTypeForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.collection = collection
         self.instance.collection = collection
-        self.fields['required_fields'] = forms.ModelMultipleChoiceField(
+        self.fields['order'].label = _('Reihenfolge')
+        if self.instance._state.adding:
+            self.initial['order'] = _next_order(collection.item_types)
+        self.fields['required_fields'] = _FieldChoiceField(
             queryset=collection.fields.all(), required=False, label=_('Pflichtfelder für diese Art'),
-            widget=forms.SelectMultiple(attrs={'class': 'form-select', 'size': 6}),
+            widget=forms.CheckboxSelectMultiple(attrs={'class': 'form-check-input'}),
             initial=(self.instance.required_fields.all() if self.instance.pk else None),
         )
 
@@ -178,6 +195,23 @@ class ItemTypeForm(forms.ModelForm):
         if commit:
             item_type.required_fields.set(self.cleaned_data['required_fields'])
         return item_type
+
+
+# Sections of the settings page: (title, icon, setting keys).
+SETTINGS_GROUPS = [
+    (_('Anzeige & Suche'), 'layout-text-window', ['items_per_page', 'global_search_max_items', 'default_currency']),
+    (_('Ausleihen & Papierkorb'), 'arrow-left-right',
+     ['loan_overdue_days', 'loan_reminders_enabled', 'loan_reminder_interval_days', 'trash_retention_days']),
+    (_('Benutzer & Registrierung'), 'people',
+     ['registration_enabled', 'registration_auto_approve', 'notify_admins_on_registration']),
+    (_('Datenbanken & Preissuche'), 'tags',
+     ['live_offers_enabled', 'book_offers_enabled', 'booklooker_api_key', 'ebay_client_id',
+      'ebay_client_secret', 'discogs_token', 'tmdb_api_key', 'rawg_api_key', 'lookup_timeout']),
+    (_('Dateien'), 'paperclip', ['upload_max_mb', 'upload_allowed_extensions']),
+    (_('Ankündigung & Wartung'), 'megaphone', ['announcement_text', 'announcement_style', 'maintenance_mode']),
+    (_('Impressum'), 'info-circle', ['legal_operator', 'legal_address', 'legal_email']),
+    (_('Schnittstelle (API)'), 'code-slash', ['api_enabled']),
+]
 
 
 class SiteSettingsForm(forms.Form):
@@ -221,6 +255,20 @@ class SiteSettingsForm(forms.Form):
                     initial=initial, max_length=definition.max_length,
                     widget=widget,
                 )
+
+    def groups(self):
+        """The settings in themed sections for the template. Settings without a
+        section (newly registered ones) end up in the last one."""
+        remaining = {name: self[name] for name in self.fields}
+        for title, icon, keys in SETTINGS_GROUPS:
+            fields = [remaining.pop(key) for key in keys if key in remaining]
+            if fields:
+                yield {'title': title, 'icon': icon, 'fields': fields,
+                       'has_errors': any(field.errors for field in fields)}
+        if remaining:
+            fields = list(remaining.values())
+            yield {'title': _('Weitere Einstellungen'), 'icon': 'three-dots', 'fields': fields,
+                   'has_errors': any(field.errors for field in fields)}
 
     def save(self, user=None) -> None:
         for key in runtime_settings.REGISTRY:

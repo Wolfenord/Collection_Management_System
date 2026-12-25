@@ -1,84 +1,111 @@
 {% extends 'base.html' %}
-{% load i18n %}
-{% block title %}{% trans "Gegenstand" %} · {{ collection.name }}{% endblock %}
+{% load i18n static %}
+{% block title %}{{ item }} · {{ collection.name }}{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb"><ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'collection_list' %}">{% trans "Sammlungen" %}</a></li>
-    <li class="breadcrumb-item"><a href="{% url 'collection_detail' collection.pk %}">{{ collection.name }}</a></li>
-    <li class="breadcrumb-item active">{% trans "Gegenstand" %}</li>
-</ol></nav>
-
-<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-    <div>
-        <h1 class="h4 mb-1">{{ item }}</h1>
-        {% if item.item_type %}<span class="badge text-bg-secondary">{{ item.item_type }}</span>{% endif %}
-        {% if loan %}<span class="badge text-bg-warning">{% trans "Verliehen" %}</span>{% endif %}
-        <div class="text-muted small mt-1">{% trans "ID" %}: <code>{{ item.id }}</code></div>
+<nav aria-label="breadcrumb" class="d-flex justify-content-between align-items-center gap-2 mb-2">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'collection_detail' collection.pk %}"><i class="bi bi-arrow-left"></i> {{ collection.name }}</a></li>
+    </ol>
+    <div class="d-flex" role="group" aria-label="{% trans 'Blättern' %}">
+        {% if newer_item %}
+        <a href="{% url 'item_detail' collection.pk newer_item.pk %}" class="icon-btn" title="{% trans 'Vorheriger Gegenstand (neuer)' %}" aria-label="{% trans 'Vorheriger Gegenstand (neuer)' %}"><i class="bi bi-chevron-left"></i></a>
+        {% endif %}
+        {% if older_item %}
+        <a href="{% url 'item_detail' collection.pk older_item.pk %}" class="icon-btn" title="{% trans 'Nächster Gegenstand (älter)' %}" aria-label="{% trans 'Nächster Gegenstand (älter)' %}"><i class="bi bi-chevron-right"></i></a>
+        {% endif %}
     </div>
-    <div class="d-flex gap-2 flex-wrap align-items-start toolbar-actions">
-        <div class="btn-group" role="group" aria-label="{% trans 'Blättern' %}">
-            {% if newer_item %}
-            <a href="{% url 'item_detail' collection.pk newer_item.pk %}" class="btn btn-outline-secondary"
-               title="{% trans 'Vorheriger Gegenstand (neuer)' %}"><i class="bi bi-chevron-left"></i></a>
-            {% else %}
-            <span class="btn btn-outline-secondary disabled"><i class="bi bi-chevron-left"></i></span>
+</nav>
+
+<div class="card mb-3"><div class="card-body p-4"><div class="item-hero">
+    {% if summary.image %}
+    <a class="item-hero-image" href="{{ summary.image }}" target="_blank" rel="noopener"><img src="{{ summary.image }}" alt="{{ item }}"></a>
+    {% endif %}
+    <div class="row-main">
+        <h1 class="h3 mb-1">{{ item }}</h1>
+        {% if summary.subtitle %}<p class="text-muted mb-2">{{ summary.subtitle }}</p>{% endif %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            {% if item.item_type %}<span class="badge text-bg-secondary">{{ item.item_type }}</span>{% endif %}
+            {% if loan %}<span class="badge text-bg-warning">{% trans "Verliehen" %}</span>{% endif %}
+            {% if summary.place %}<span class="text-muted"><i class="bi bi-geo-alt"></i> {{ summary.place }}</span>{% endif %}
+            {% if summary.price %}<span class="text-muted">{{ summary.price }}</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 toolbar-actions">
+            {% if can_edit %}
+            <a href="{% url 'item_edit' collection.pk item.pk %}" class="btn btn-primary"><i class="bi bi-pencil"></i> {% trans "Bearbeiten" %}</a>
+            {% if not loan %}
+            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#lendModal"><i class="bi bi-arrow-left-right"></i> {% trans "Verleihen" %}</button>
             {% endif %}
-            {% if older_item %}
-            <a href="{% url 'item_detail' collection.pk older_item.pk %}" class="btn btn-outline-secondary"
-               title="{% trans 'Nächster Gegenstand (älter)' %}"><i class="bi bi-chevron-right"></i></a>
-            {% else %}
-            <span class="btn btn-outline-secondary disabled"><i class="bi bi-chevron-right"></i></span>
+            {% endif %}
+            <a href="{% url 'item_price_search' collection.pk item.pk %}" class="btn btn-outline-secondary"
+               title="{% trans 'Preise & Angebote auf vielen Plattformen vergleichen (vorbefüllt mit Code/Titel)' %}"><i class="bi bi-tags"></i> {% trans "Preisvergleich" %}</a>
+            {% if can_edit %}
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{% trans 'Mehr' %}"><i class="bi bi-three-dots"></i></button>
+                <ul class="dropdown-menu">
+                    <li><form method="post" action="{% url 'item_duplicate' collection.pk item.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="dropdown-item" title="{% trans 'Kopie dieses Gegenstands anlegen (inkl. Werte und Dateien)' %}"><i class="bi bi-copy"></i> {% trans "Duplizieren" %}</button>
+                    </form></li>
+                    {# No confirmation page: the list offers an undo button afterwards. #}
+                    <li><form method="post" action="{% url 'item_delete' collection.pk item.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash text-danger"></i> {% trans "Löschen" %}</button>
+                    </form></li>
+                </ul>
+            </div>
             {% endif %}
         </div>
-        <a href="{% url 'item_price_search' collection.pk item.pk %}" class="btn btn-outline-success"
-           title="{% trans 'Preise & Angebote auf vielen Plattformen vergleichen (vorbefüllt mit Code/Titel)' %}">
-            <i class="bi bi-tags"></i> {% trans "Preisvergleich" %}
-        </a>
+    </div>
+</div></div></div>
+
+{% if loan %}
+<div class="alert {% if loan.is_overdue %}alert-danger{% else %}alert-warning{% endif %} d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div>
+        {% blocktrans with borrower=loan.borrower since=loan.lent_at %}Verliehen an <strong>{{ borrower }}</strong> seit {{ since }}.{% endblocktrans %}
+        {% if loan.due_at %}{% trans "Rückgabe bis" %} <strong>{{ loan.due_at }}</strong>.{% endif %}
+        {% if loan.is_overdue %}<span class="badge text-bg-danger">{% trans "überfällig" %}</span>{% endif %}
+        {% if loan.borrower_contact %}<div class="small">{{ loan.borrower_contact }}</div>{% endif %}
+        {% if loan.note %}<div class="small">{{ loan.note }}</div>{% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'item_loan_agreement' collection.pk item.pk loan.pk %}" target="_blank" rel="noopener" class="btn btn-outline-secondary">
+            <i class="bi bi-file-earmark-text"></i> {% trans "Leihvertrag (PDF)" %}</a>
         {% if can_edit %}
-        <a href="{% url 'item_edit' collection.pk item.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> {% trans "Bearbeiten" %}</a>
-        <form method="post" action="{% url 'item_duplicate' collection.pk item.pk %}" class="d-inline">
+        <form method="post" action="{% url 'item_return' collection.pk item.pk %}">
             {% csrf_token %}
-            <button type="submit" class="btn btn-outline-secondary"
-                    title="{% trans 'Kopie dieses Gegenstands anlegen (inkl. Werte und Dateien)' %}">
-                <i class="bi bi-copy"></i> {% trans "Duplizieren" %}
-            </button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> {% trans "Rückgabe vermerken" %}</button>
         </form>
-        <a href="{% url 'item_delete' collection.pk item.pk %}" class="btn btn-outline-danger"><i class="bi bi-trash"></i> {% trans "Löschen" %}</a>
         {% endif %}
     </div>
 </div>
+{% endif %}
 
 <div class="row g-3">
     <div class="col-lg-8">
-        <div class="card shadow-sm"><div class="card-body">
-            <dl class="row mb-0 item-detail-dl">
-                {% for field, cell in pairs %}
-                <dt class="col-sm-4 text-muted">{{ field.label }}</dt>
-                <dd class="col-sm-8">
-                    {% if cell.kind == 'image' %}<img src="{{ cell.url }}" alt="" class="img-fluid rounded" style="max-height:240px">
-                    {% elif cell.kind == 'file' %}<a href="{{ cell.url }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> {{ cell.value }}</a>
-                    {% elif cell.kind == 'url' %}<a href="{{ cell.url }}" target="_blank" rel="noopener noreferrer">{{ cell.value }}</a>
-                    {% elif cell.kind == 'empty' %}<span class="text-muted">–</span>
-                    {% else %}{{ cell.value }}{% endif %}
-                </dd>
+        <div class="card"><div class="card-body">
+            <dl class="facts">
+                {% for field, cell in filled_pairs %}
+                <dt>{{ field.label }}</dt><dd>{% if cell.kind == 'image' %}<a href="{{ cell.url }}" target="_blank" rel="noopener"><img src="{{ cell.url }}" alt="{{ field.label }}" class="img-fluid rounded" style="max-height:160px"></a>{% elif cell.kind == 'file' %}<a href="{{ cell.url }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> {{ cell.value }}</a>{% elif cell.kind == 'url' %}<a href="{{ cell.url }}" target="_blank" rel="noopener noreferrer">{{ cell.value }}</a>{% else %}{{ cell.value }}{% endif %}</dd>
                 {% endfor %}
             </dl>
+            {% if empty_pairs %}
+            <p class="text-muted small mb-0 mt-2">{% trans "Noch leer:" %}
+                {% for field, cell in empty_pairs %}{{ field.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            {% endif %}
         </div></div>
 
         {% if gallery or can_edit %}
-        <div class="card shadow-sm mt-3"><div class="card-body">
-            <h2 class="h6 text-muted"><i class="bi bi-images"></i> {% trans "Fotos" %}
+        <div class="card mt-3"><div class="card-body">
+            <h2 class="h6"><i class="bi bi-images"></i> {% trans "Fotos" %}
                 {% if gallery %}<span class="badge text-bg-secondary">{{ gallery|length }}</span>{% endif %}
             </h2>
             {% if gallery %}
-            <div class="d-flex flex-wrap gap-2 mb-2">
+            <div class="gallery mb-3">
                 {% for photo in gallery %}
                 <div class="position-relative">
                     <a href="{{ photo.file.url }}" target="_blank" rel="noopener"
                        title="{{ photo.original_name }}">
-                        <img src="{{ photo.file.url }}" alt="{{ photo.original_name }}"
-                             style="height:110px;width:110px;object-fit:cover"
-                             class="rounded border" loading="lazy">
+                        <img src="{{ photo.file.url }}" alt="{{ photo.original_name }}" loading="lazy">
                     </a>
                     {% if can_edit %}
                     <form method="post" action="{% url 'item_photo_delete' collection.pk item.pk photo.pk %}"
@@ -99,11 +126,11 @@
             {% endif %}
             {% if can_edit %}
             <form method="post" action="{% url 'item_photo_add' collection.pk item.pk %}"
-                  enctype="multipart/form-data" class="d-flex gap-2">
+                  enctype="multipart/form-data" class="d-flex gap-2 flex-wrap" data-autosubmit>
                 {% csrf_token %}
-                <input type="file" name="photos" class="form-control form-control-sm"
+                <input type="file" name="photos" class="form-control" style="flex:1 1 200px;min-width:0"
                        accept="image/*" multiple aria-label="{% trans 'Fotos auswählen' %}">
-                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+                <button type="submit" class="btn btn-outline-primary text-nowrap">
                     <i class="bi bi-plus-lg"></i> {% trans "Hinzufügen" %}
                 </button>
             </form>
@@ -112,80 +139,64 @@
         {% endif %}
     </div>
     <div class="col-lg-4">
-        <div class="card shadow-sm mb-3"><div class="card-body">
-            <h2 class="h6 text-muted"><i class="bi bi-arrow-left-right"></i> {% trans "Ausleihe" %}</h2>
-            {% if loan %}
-            <div class="alert {% if loan.is_overdue %}alert-danger{% else %}alert-warning{% endif %} py-2 mb-2">
-                {% blocktrans with borrower=loan.borrower since=loan.lent_at %}Verliehen an <strong>{{ borrower }}</strong> seit {{ since }}.{% endblocktrans %}
-                {% if loan.due_at %}
-                <div class="small">
-                    {% trans "Rückgabe bis" %} <strong>{{ loan.due_at }}</strong>
-                    {% if loan.is_overdue %}<span class="badge text-bg-danger">{% trans "überfällig" %}</span>{% endif %}
-                </div>
-                {% elif loan.is_overdue %}
-                <div class="small"><span class="badge text-bg-danger">{% trans "über 30 Tage" %}</span></div>
-                {% endif %}
-                {% if loan.note %}<div class="small text-muted">{{ loan.note }}</div>{% endif %}
-            </div>
-            <div class="d-grid gap-2">
-                <a href="{% url 'item_loan_agreement' collection.pk item.pk loan.pk %}" target="_blank"
-                   rel="noopener" class="btn btn-sm btn-outline-secondary">
-                    <i class="bi bi-file-earmark-text"></i> {% trans "Leihvertrag (PDF)" %}
-                </a>
-                {% if can_edit %}
-                <form method="post" action="{% url 'item_return' collection.pk item.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-success w-100"><i class="bi bi-check2"></i> {% trans "Rückgabe vermerken" %}</button>
-                </form>
-                {% endif %}
-            </div>
-            {% elif can_edit %}
-            <form method="post" action="{% url 'item_lend' collection.pk item.pk %}" class="d-grid gap-2">
-                {% csrf_token %}
-                <input type="text" class="form-control form-control-sm" name="borrower"
-                       placeholder="{% trans 'An wen verleihen?' %}" maxlength="120" required>
-                <input type="text" class="form-control form-control-sm" name="borrower_contact"
-                       placeholder="{% trans 'Kontakt / Anschrift (für Leihvertrag, optional)' %}" maxlength="300">
-                <div>
-                    <label class="form-label small text-muted mb-0" for="lendDueAt">{% trans "Rückgabe bis (optional)" %}</label>
-                    <input type="date" class="form-control form-control-sm" name="due_at" id="lendDueAt"
-                           min="{{ today|date:'Y-m-d' }}">
-                </div>
-                <input type="text" class="form-control form-control-sm" name="note"
-                       placeholder="{% trans 'Notiz (optional)' %}" maxlength="255">
-                <div class="form-check">
-                    <input type="checkbox" class="form-check-input" name="make_agreement" value="1" id="makeAgreement">
-                    <label class="form-check-label small" for="makeAgreement">
-                        {% trans "Leihvertrag als PDF erstellen" %}
-                    </label>
-                </div>
-                <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right"></i> {% trans "Als verliehen markieren" %}</button>
-            </form>
-            {% else %}
-            <p class="text-muted small mb-0">{% trans "Nicht verliehen." %}</p>
-            {% endif %}
-            {% if past_loans %}
-            <hr class="my-2">
-            <div class="small text-muted">
-                {% trans "Frühere Ausleihen:" %}
-                <ul class="mb-0 ps-3">
-                    {% for past in past_loans %}
-                    <li>{{ past.borrower }} ({{ past.lent_at }} – {{ past.returned_at }})</li>
-                    {% endfor %}
-                </ul>
-            </div>
-            {% endif %}
-        </div></div>
-        <div class="card shadow-sm"><div class="card-body text-center">
-            <h2 class="h6 text-muted">{% trans "QR-Code" %}</h2>
-            <img src="{% url 'item_qr' collection.pk item.pk %}" alt="{% trans 'QR-Code' %}" class="img-fluid" style="max-width:180px">
-            <p class="small text-muted">{% trans "Scannen öffnet diese Seite." %}</p>
+        <div class="card"><div class="card-body text-center">
+            <h2 class="h6">{% trans "QR-Code" %}</h2>
+            <img src="{% url 'item_qr' collection.pk item.pk %}" alt="{% trans 'QR-Code' %}" class="img-fluid rounded" style="max-width:150px">
+            <p class="small text-muted mb-2">{% trans "Scannen öffnet diese Seite." %}</p>
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'item_qr' collection.pk item.pk %}?download=1"><i class="bi bi-download"></i> {% trans "QR" %}</a>
-            <hr>
-            <h2 class="h6 text-muted">{% trans "Barcode" %}</h2>
-            <img src="{% url 'item_barcode' collection.pk item.pk %}" alt="{% trans 'Barcode' %}" class="img-fluid">
-            <a class="btn btn-sm btn-outline-secondary mt-1" href="{% url 'item_barcode' collection.pk item.pk %}?download=1"><i class="bi bi-download"></i> {% trans "Barcode" %}</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'item_barcode' collection.pk item.pk %}?download=1"><i class="bi bi-download"></i> {% trans "Barcode" %}</a>
+            <img src="{% url 'item_barcode' collection.pk item.pk %}" alt="{% trans 'Barcode' %}" class="img-fluid rounded mt-3" loading="lazy">
+            <div class="text-muted small mt-2" style="overflow-wrap:anywhere">{% trans "ID" %}: <code>{{ item.id }}</code></div>
         </div></div>
+        {% if past_loans %}
+        <details class="more mt-3">
+            <summary>{% trans "Frühere Ausleihen" %} ({{ past_loans|length }})</summary>
+            <div class="more-body"><ul class="mb-0 ps-3 small text-muted">
+                {% for past in past_loans %}<li>{{ past.borrower }} ({{ past.lent_at }} – {{ past.returned_at }})</li>{% endfor %}
+            </ul></div>
+        </details>
+        {% endif %}
     </div>
 </div>
+
+{% if can_edit and not loan %}
+<div class="modal fade" id="lendModal" tabindex="-1" aria-labelledby="lendTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form method="post" action="{% url 'item_lend' collection.pk item.pk %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header">
+            <h2 class="modal-title h5" id="lendTitle">{% blocktrans %}„{{ item }}“ verleihen{% endblocktrans %}</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Schließen' %}"></button>
+        </div>
+        <div class="modal-body">
+            <div class="mb-3">
+                <label class="form-label" for="lendBorrower">{% trans "An wen verleihen?" %}</label>
+                <input type="text" class="form-control" name="borrower" id="lendBorrower" list="borrowers" maxlength="120" autocomplete="off" required>
+                <datalist id="borrowers">{% for name, contact in borrowers.items %}<option value="{{ name }}" data-contact="{{ contact }}"></option>{% endfor %}</datalist>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="lendDueAt">{% trans "Rückgabe bis (optional)" %}</label>
+                <input type="date" class="form-control" name="due_at" id="lendDueAt" min="{{ today|date:'Y-m-d' }}" value="{{ suggested_due|date:'Y-m-d' }}">
+            </div>
+            <details class="more">
+                <summary>{% trans "Kontakt, Notiz und Leihvertrag" %}</summary>
+                <div class="more-body">
+                    <label class="form-label" for="lendContact">{% trans "Kontakt / Anschrift (für Leihvertrag, optional)" %}</label>
+                    <input type="text" class="form-control mb-3" name="borrower_contact" id="lendContact" maxlength="300">
+                    <label class="form-label" for="lendNote">{% trans "Notiz (optional)" %}</label>
+                    <input type="text" class="form-control mb-3" name="note" id="lendNote" maxlength="255">
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" name="make_agreement" value="1" id="makeAgreement">
+                        <label class="form-check-label" for="makeAgreement">{% trans "Leihvertrag als PDF erstellen" %}</label>
+                    </div>
+                </div>
+            </details>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Abbrechen" %}</button>
+            <button type="submit" class="btn btn-primary">{% trans "Als verliehen markieren" %}</button>
+        </div>
+    </form></div>
+</div>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/item.js' %}"></script>{% endblock %}

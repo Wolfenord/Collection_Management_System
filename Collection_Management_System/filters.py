@@ -44,6 +44,9 @@ class ItemFilterForm(forms.Form):
 
         for fd in self.field_defs:
             self._add_field_filters(fd)
+        # The collapsible filter panel is rendered outside of the search form.
+        for field in self.fields.values():
+            field.widget.attrs['form'] = 'filterForm'
 
     def _add_field_filters(self, fd) -> None:
         t = fd.field_type
@@ -95,6 +98,10 @@ class ItemFilterForm(forms.Form):
 
         for fd in self.field_defs:
             key, t = fd.key, fd.field_type
+            if any(data.get(f'{bound}_{key}') not in (None, '') for bound in ('min', 'max', 'from', 'to')):
+                # Emptied fields are stored as JSON null, which databases sort
+                # above or below every number and would let through a range.
+                queryset = queryset.exclude(**{f'values__{key}': None})
             if t == FieldType.CHOICE and data.get(f'f_{key}'):
                 queryset = queryset.filter(**{f'values__{key}': data[f'f_{key}']})
             elif t == FieldType.BOOLEAN and data.get(f'f_{key}'):

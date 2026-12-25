@@ -1,0 +1,31 @@
+{# Open loans with a one-tap return. Expects `loans`; `show_collection` adds the collection name. #}
+{% load i18n %}
+<ul class="row-list">
+    {% for loan in loans %}
+    <li>
+        <div class="row-main">
+            <a href="{% url 'item_detail' loan.item.collection_id loan.item.pk %}">{{ loan.item }}</a>
+            {% if loan.is_overdue %}<span class="badge text-bg-danger">{% trans "überfällig" %}</span>{% endif %}
+            <div class="row-sub">
+                {% trans "Verliehen an" %} <strong>{{ loan.borrower }}</strong> {% trans "seit" %} {{ loan.lent_at|date:"SHORT_DATE_FORMAT" }}{% if loan.due_at %},
+                {% trans "Rückgabe bis" %} {{ loan.due_at|date:"SHORT_DATE_FORMAT" }}{% endif %}
+                {% if show_collection %}· {{ loan.item.collection.name }}{% endif %}
+                {% if loan.note %}<div>{{ loan.note }}</div>{% endif %}
+            </div>
+        </div>
+        <div class="row-actions">
+            <a href="{% url 'item_loan_agreement' loan.item.collection_id loan.item.pk loan.pk %}" target="_blank" rel="noopener"
+               class="btn btn-sm btn-outline-secondary" title="{% trans 'Leihvertrag als PDF' %}" aria-label="{% trans 'Leihvertrag als PDF' %}">
+                <i class="bi bi-file-earmark-text"></i> <span class="btn-label">{% trans "Vertrag" %}</span>
+            </a>
+            {% if loan.can_edit %}
+            <form method="post" action="{% url 'item_return' loan.item.collection_id loan.item.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-check2"></i> {% trans "Zurück" %}</button>
+            </form>
+            {% endif %}
+        </div>
+    </li>
+    {% endfor %}
+</ul>

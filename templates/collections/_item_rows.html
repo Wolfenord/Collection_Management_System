@@ -1,0 +1,16 @@
+{# Compact item list across collections. Expects `items` with `.summary` set. #}
+{% load i18n %}
+<ul class="row-list">
+    {% for item in items %}
+    <li>
+        {% if item.summary.image %}<img src="{{ item.summary.image }}" alt="" class="thumb" loading="lazy">
+        {% else %}<span class="thumb"><i class="bi bi-box-seam"></i></span>{% endif %}
+        <div class="row-main">
+            <a href="{% url 'item_detail' item.collection_id item.pk %}" class="stretched-link">{{ item.summary.title }}</a>
+            <div class="row-sub">{% if item.summary.subtitle %}{{ item.summary.subtitle }} · {% endif %}{{ item.collection.name }}</div>
+        </div>
+        {% if item.summary.place %}<span class="row-sub text-end d-none d-sm-inline"><i class="bi bi-geo-alt"></i> {{ item.summary.place }}</span>{% endif %}
+        <i class="bi bi-chevron-right text-muted"></i>
+    </li>
+    {% endfor %}
+</ul>

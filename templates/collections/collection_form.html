@@ -1,28 +1,53 @@
 {% extends 'base.html' %}
-{% load i18n %}
+{% load static i18n %}
 {% block title %}{% if collection %}{{ title }}{% else %}{% trans "Neue Sammlung" %}{% endif %} · CMS{% endblock %}
+{% block body_class %}no-bottomnav{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-7">
+    <div class="col-lg-9">
         <h1 class="h3 mb-3">{% if collection %}{{ title }}{% else %}{% trans "Neue Sammlung" %}{% endif %}</h1>
         <div class="card shadow-sm"><div class="card-body p-4">
             <form method="post" novalidate>
                 {% csrf_token %}
                 {% for field in form %}
+                {% if field.name == 'preset' %}
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6">{% trans "Was möchtest du sammeln?" %}</legend>
+                    <div class="preset-grid">
+                        {% for value, label in field.field.choices %}
+                        <div class="preset-option">
+                            <input type="radio" name="preset" value="{{ value }}" id="preset_{{ value|default:'default' }}" data-preset-name="{% if value %}{{ label }}{% endif %}"
+                                   {% if field.value|default:'' == value %}checked{% endif %}>
+                            <label for="preset_{{ value|default:'default' }}">
+                                <i class="bi {% if value == 'books' %}bi-book{% elif value == 'movies' %}bi-film{% elif value == 'music' %}bi-disc{% elif value == 'games' %}bi-controller{% elif value == 'boardgames' %}bi-dice-5{% elif value == 'generic' %}bi-box-seam{% else %}bi-list-ul{% endif %}"></i>
+                                <span>{% if value %}{{ label }}{% else %}{% trans "Nur Grundfelder" %}{% endif %}</span>
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="form-text">{% trans "Die Vorlage legt passende Felder an. Du kannst sie später jederzeit ändern." %}</div>
+                    {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                </fieldset>
+                {% elif field.name == 'template' %}
+                <details class="more" {% if field.errors or field.value %}open{% endif %}>
+                    <summary>{% trans "Felder einer vorhandenen Sammlung übernehmen" %}</summary>
+                    <div class="more-body">
+                        <label class="visually-hidden" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        <div class="form-text">{{ field.help_text }}</div>
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
+                </details>
+                {% else %}
                 <div class="mb-3">
-                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
                     {{ field }}
                     {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
                     {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                 </div>
-                {% endfor %}
-                {% if not collection %}
-                <div class="alert alert-info small">
-                    <i class="bi bi-info-circle"></i>
-                    {% trans "Ohne Vorlage startet die Sammlung mit Standardspalten (Name, Ort, Kaufdatum, Preis, Beleg, Bild). Felder lassen sich jederzeit hinzufügen, ändern oder entfernen." %}
-                </div>
                 {% endif %}
-                <div class="d-flex gap-2">
+                {% endfor %}
+                <div class="form-actions">
                     <button type="submit" class="btn btn-primary">
                         {% if collection %}{% trans "Speichern" %}{% else %}{% trans "Sammlung erstellen" %}{% endif %}
                     </button>
@@ -37,3 +62,4 @@
     </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/collection_form.js' %}"></script>{% endblock %}

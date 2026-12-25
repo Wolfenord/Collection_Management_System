@@ -3,7 +3,7 @@
 // with the cache as offline fallback. POSTs are never touched.
 // Bump the cache name whenever static assets change without a new URL
 // (unhashed /static/ paths), so clients drop their stale copies.
-const CACHE = 'cms-v6';
+const CACHE = 'cms-v7';
 
 self.addEventListener('install', function () {
     self.skipWaiting();

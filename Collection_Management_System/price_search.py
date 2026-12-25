@@ -364,6 +364,13 @@ class PriceSearchForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
 
+    @property
+    def filters_active(self) -> bool:
+        """True when anything beyond the search text/code is set (keeps the
+        collapsed filter section open)."""
+        return any((self.data.get(name) or '').strip()
+                   for name in self.fields if name not in ('q', 'code', 'kind'))
+
     def to_query(self) -> PriceQuery:
         data = self.cleaned_data if self.is_valid() else {}
         return PriceQuery(

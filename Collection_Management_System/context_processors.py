@@ -62,6 +62,15 @@ def notifications(request):
     }
 
 
+def navigation(request):
+    """The user's collections for the sidebar (lazy, see ``notifications``)."""
+    user = getattr(request, 'user', None)
+    if user is None or not user.is_authenticated:
+        return {}
+    from .services import collections_for_user
+    return {'nav_collections': SimpleLazyObject(lambda: list(collections_for_user(user)[:12]))}
+
+
 def passkey_hint(request):
     """When the site is opened via a raw IP, offer the working passkey URL.
 

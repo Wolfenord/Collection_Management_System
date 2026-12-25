@@ -11,6 +11,9 @@ urlpatterns = [
 
     path('', views.dashboard, name='dashboard'),
     path('search/', views.global_search, name='global_search'),
+    path('add/', views.quick_add, name='quick_add'),
+    path('scan/', views.scan, name='scan'),
+    path('loans/', views.loans_overview, name='loans_overview'),
     path('prices/', views.price_search_page, name='price_search'),
     path('notifications/<int:pk>/open/', views.notification_open, name='notification_open'),
     path('notifications/read/', views.notifications_read_all, name='notifications_read_all'),
@@ -83,6 +86,7 @@ urlpatterns = [
 
     # Items
     path('collections/<uuid:pk>/items/bulk/', views.items_bulk, name='items_bulk'),
+    path('collections/<uuid:pk>/items/undo-delete/', views.items_undo_delete, name='items_undo_delete'),
     path('collections/<uuid:pk>/items/new/', views.item_create, name='item_create'),
     path('collections/<uuid:pk>/items/<uuid:item_pk>/', views.item_detail, name='item_detail'),
     path('collections/<uuid:pk>/items/<uuid:item_pk>/edit/', views.item_edit, name='item_edit'),

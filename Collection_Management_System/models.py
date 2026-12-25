@@ -302,6 +302,24 @@ class SavedView(models.Model):
         return f'{self.name} ({self.collection})'
 
 
+# Field keys that conventionally hold an item's title, in order of preference
+# (the default fields use "name", the media presets "titel").
+TITLE_KEYS = ('name', 'titel', 'title', 'bezeichnung')
+
+
+def title_key(fields) -> str | None:
+    """Key of the field that names an item of a collection with these fields."""
+    fields = list(fields)
+    keys = {f.key for f in fields}
+    for key in TITLE_KEYS:
+        if key in keys:
+            return key
+    for field in fields:
+        if (field.config or {}).get('lookup_attribute') == 'title':
+            return field.key
+    return next((f.key for f in fields if f.field_type == FieldType.TEXT), None)
+
+
 class ItemManager(models.Manager):
     """Default manager: hides soft-deleted (trashed) items everywhere.
 
@@ -347,7 +365,13 @@ class Item(TimeStampedModel):
         ordering = ['-created_at']
 
     def __str__(self) -> str:
-        return self.values.get('name') or str(self.id)
+        values = self.values or {}
+        for key in TITLE_KEYS:
+            if values.get(key):
+                return str(values[key])
+        # Custom schema without a conventional title field.
+        key = title_key(self.collection.fields.all())
+        return str((key and values.get(key)) or self.id)
 
     @property
     def active_loan(self) -> 'Loan | None':

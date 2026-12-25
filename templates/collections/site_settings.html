@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
 {% load i18n %}
 {% block title %}{% trans "Systemeinstellungen" %} · CMS{% endblock %}
+{% block body_class %}no-bottomnav{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-7">
+    <div class="col-lg-9">
         <div class="card shadow-sm"><div class="card-body p-4">
             <h1 class="h4 mb-2"><i class="bi bi-sliders"></i> {% trans "Systemeinstellungen" %}</h1>
             <p class="text-body-secondary mb-4">
@@ -13,8 +14,13 @@
             </p>
             <form method="post" novalidate>
                 {% csrf_token %}
-                {% include 'collections/_form_fields.html' %}
-                <div class="d-flex gap-2">
+                {% for group in form.groups %}
+                <details class="more" {% if forloop.first or group.has_errors %}open{% endif %}>
+                    <summary><i class="bi bi-{{ group.icon }} me-1"></i> {{ group.title }}</summary>
+                    <div class="more-body">{% include 'collections/_form_fields.html' with form=group.fields %}</div>
+                </details>
+                {% endfor %}
+                <div class="form-actions">
                     <button type="submit" class="btn btn-primary">{% trans "Speichern" %}</button>
                     <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
                     <a href="{% url 'site_settings_export' %}" class="btn btn-outline-secondary ms-auto"

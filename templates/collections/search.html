@@ -2,62 +2,41 @@
 {% load i18n %}
 {% block title %}{% trans "Suche" %} · CMS{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3"><i class="bi bi-search"></i> {% trans "Suche" %}</h1>
+<h1 class="h3 mb-3">{% trans "Suche" %}</h1>
 
-<form method="get" class="row g-2 mb-4" action="{% url 'global_search' %}">
-    <div class="col-sm-8 col-md-6">
-        <input type="search" name="q" value="{{ query }}" class="form-control"
-               placeholder="{% trans 'In allen Sammlungen suchen…' %}" autofocus>
-    </div>
-    <div class="col-auto">
-        <button type="submit" class="btn btn-primary">{% trans "Suchen" %}</button>
-    </div>
+<form method="get" class="d-flex gap-2 mb-4" action="{% url 'global_search' %}">
+    <input type="search" name="q" value="{{ query }}" class="form-control"
+           placeholder="{% trans 'In allen Sammlungen suchen…' %}" aria-label="{% trans 'Suche' %}" {% if not query %}autofocus{% endif %}>
+    <button type="submit" class="btn btn-primary">{% trans "Suchen" %}</button>
 </form>
 
 {% if query %}
     {% if collection_hits %}
-    <div class="card shadow-sm mb-4"><div class="card-body">
-        <h2 class="h6 text-muted mb-2"><i class="bi bi-collection"></i> {% trans "Sammlungen" %} ({{ collection_hits|length }})</h2>
-        <ul class="list-unstyled mb-0">
+    <div class="card mb-3"><div class="card-body">
+        <h2 class="h6 mb-1">{% trans "Sammlungen" %} ({{ collection_hits|length }})</h2>
+        <ul class="row-list">
             {% for c in collection_hits %}
-            <li class="py-1 {% if not forloop.last %}border-bottom{% endif %}">
-                <a href="{% url 'collection_detail' c.pk %}">{{ c.name }}</a>
-                {% if c.description %}<span class="text-muted small">– {{ c.description|truncatechars:80 }}</span>{% endif %}
-            </li>
+            <li><div class="row-main">
+                <a href="{% url 'collection_detail' c.pk %}" class="stretched-link">{{ c.name }}</a>
+                {% if c.description %}<div class="row-sub">{{ c.description|truncatechars:80 }}</div>{% endif %}
+            </div><i class="bi bi-chevron-right text-muted"></i></li>
             {% endfor %}
         </ul>
     </div></div>
     {% endif %}
 
     {% if item_hits %}
-    <div class="card shadow-sm mb-4"><div class="card-body">
-        <h2 class="h6 text-muted mb-2"><i class="bi bi-box-seam"></i> {% trans "Gegenstände" %} ({{ item_hits|length }})</h2>
-        <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
-                <thead class="table-light"><tr>
-                    <th>{% trans "Gegenstand" %}</th><th>{% trans "Art" %}</th><th>{% trans "Sammlung" %}</th><th></th>
-                </tr></thead>
-                <tbody>
-                    {% for item in item_hits %}
-                    <tr>
-                        <td>{{ item }}</td>
-                        <td class="text-muted">{{ item.item_type|default:'–' }}</td>
-                        <td><a href="{% url 'collection_detail' item.collection.pk %}">{{ item.collection.name }}</a></td>
-                        <td class="text-end">
-                            <a href="{% url 'item_detail' item.collection.pk item.pk %}" class="btn btn-sm btn-outline-secondary">{% trans "Details" %}</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+    <div class="card mb-3"><div class="card-body">
+        <h2 class="h6 mb-1">{% trans "Gegenstände" %} ({{ item_hits|length }})</h2>
+        {% include 'collections/_item_rows.html' with items=item_hits %}
     </div></div>
     {% endif %}
 
     {% if not collection_hits and not item_hits %}
-    <div class="text-center text-muted py-5 border rounded bg-white">
-        <i class="bi bi-search display-5 d-block mb-2"></i>
-        {% blocktrans %}Keine Treffer für „{{ query }}“.{% endblocktrans %}
+    <div class="empty-state">
+        <i class="bi bi-search"></i>
+        <h2 class="h5">{% blocktrans %}Keine Treffer für „{{ query }}“.{% endblocktrans %}</h2>
+        <p>{% trans "Prüfe die Schreibweise oder suche nach einem kürzeren Wortteil." %}</p>
     </div>
     {% endif %}
 {% else %}

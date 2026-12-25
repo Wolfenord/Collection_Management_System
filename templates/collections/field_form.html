@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load static i18n %}
 {% block title %}{{ title }} · CMS{% endblock %}
+{% block body_class %}no-bottomnav{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-7">
@@ -14,29 +15,20 @@
                 {% csrf_token %}
                 {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
 
-                {% for field in form %}
-                    {% if field.name == 'choices_text' %}
-                        {# Rendered together with the options editor below, right after the type. #}
-                        <div class="d-none">{{ field }}</div>
-                    {% elif field.field.widget.input_type == 'checkbox' %}
-                    <div class="mb-3 form-check">
-                        {{ field }}
-                        <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
-                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                    </div>
-                    {% else %}
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ field.id_for_label }}">
+                {# Rendered together with the options editor below, right after the type. #}
+                <div class="d-none">{{ form.choices_text }}</div>
+                {% with field=form.label %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
                             {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
                         </label>
                         {{ field }}
                         {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
-                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                    </div>
-
-                    {# The structured options editor lives directly under the type selector. #}
-                    {% if field.name == 'field_type' %}
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endwith %}
+                {% with field=form.field_type %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
+                            {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endwith %}
                     <div class="mb-3 d-none" id="choicesEditor"
                          data-list-types="choice,multichoice"
                          data-type-select="{{ form.field_type.id_for_label }}"
@@ -51,16 +43,49 @@
                             </button>
                         </div>
                         <div class="d-flex flex-wrap gap-2 mt-2" id="choicesChips"></div>
-                        <div class="form-text">{% trans "Diese Optionen erscheinen später als Auswahlliste beim Gegenstand. Zum Sortieren Chips ziehen ist nicht nötig – die Reihenfolge folgt der Eingabe." %}</div>
+                        <div class="form-text">{% trans "Diese Optionen erscheinen später als Auswahlliste beim Gegenstand. Die Reihenfolge folgt der Eingabe." %}</div>
                         {% for error in form.choices_text.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                     </div>
-                    {% endif %}
-                    {% endif %}
-                {% endfor %}
+                {% with field=form.required %}
+                <div class="mb-3 form-check">
+                    {{ field }}
+                    <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    <div class="form-text">{{ field.help_text }}</div>
+                </div>
+                {% endwith %}
+                <details class="more" {% if form.key.errors or form.order.errors or form.help_text.errors or form.lookup_attribute.errors %}open{% endif %}>
+                    <summary>{% trans "Weitere Einstellungen" %}</summary>
+                    <div class="more-body">
+                        {% with field=form.help_text %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
+                            {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endwith %}
+                        {% with field=form.lookup_attribute %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
+                            {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endwith %}
+                        {% with field=form.order %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
+                            {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endwith %}
+                        {% with field=form.key %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
+                            {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endwith %}
+                    </div>
+                </details>
 
-                <div class="d-flex gap-2 flex-wrap">
+                <div class="form-actions">
                     <button type="submit" class="btn btn-primary">{% trans "Speichern" %}</button>
-                    <a href="{% url 'collection_detail' collection.pk %}" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
+                    <a href="{% url 'collection_detail' collection.pk %}#fields" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
                 </div>
             </form>
         </div></div>

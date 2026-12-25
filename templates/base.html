@@ -4,9 +4,9 @@
 <html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
-    <meta name="theme-color" content="#0d6efd">
+    <meta name="theme-color" content="#0f5f59">
     <link rel="manifest" href="{% url 'webmanifest' %}">
     <link rel="icon" type="image/png" href="{% static 'icons/icon-192.png' %}">
     <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
@@ -27,156 +27,163 @@
     <link href="{% static 'vendor/introjs/introjs.min.css' %}" rel="stylesheet">
     <link href="{% static 'css/styles.css' %}" rel="stylesheet">
 </head>
-<body class="bg-body-tertiary">
-<nav class="navbar navbar-expand-lg bg-primary" data-bs-theme="dark">
-    <div class="container">
-        <a class="navbar-brand fw-semibold" href="{% url 'dashboard' %}">
-            <i class="bi bi-collection"></i> CMS
+{% url 'dashboard' as url_home %}{% url 'collection_list' as url_collections %}{% url 'loans_overview' as url_loans %}
+{% url 'price_search' as url_prices %}{% url 'global_search' as url_search %}{% url 'scan' as url_scan %}
+<body class="{% if user.is_authenticated %}has-sidebar{% endif %} {% block body_class %}{% endblock %}">
+<header class="topbar">
+    <a class="brand" href="{% url 'dashboard' %}">
+        <span class="brand-mark"><i class="bi bi-collection"></i></span> CMS
+    </a>
+    {% if user.is_authenticated %}
+    <form class="topbar-search d-none d-lg-block" role="search" method="get" action="{{ url_search }}">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" id="globalSearch" class="form-control"
+               value="{% if request.path == url_search %}{{ request.GET.q|default:'' }}{% endif %}"
+               placeholder="{% trans 'In allen Sammlungen suchen…' %}" aria-label="{% trans 'Suche' %}"
+               title="{% trans 'Taste / springt hierher' %}">
+    </form>
+    {% endif %}
+    <div class="ms-auto d-flex align-items-center gap-1">
+        {% if user.is_authenticated %}
+        {# The collection page has its own, more prominent add button. #}
+        {% if request.resolver_match.url_name != 'collection_detail' %}
+        <a href="{% url 'quick_add' %}{% if collection.pk %}?collection={{ collection.pk }}{% endif %}"
+           class="btn btn-primary d-none d-lg-inline-block me-2">
+            <i class="bi bi-plus-lg"></i> {% trans "Hinzufügen" %}
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainnav">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="mainnav">
-            {% if user.is_authenticated %}
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item"><a class="nav-link" href="{% url 'dashboard' %}">{% trans "Dashboard" %}</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'collection_list' %}">{% trans "Sammlungen" %}</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'price_search' %}"><i class="bi bi-tags"></i> {% trans "Preissuche" %}</a></li>
-            </ul>
-            <form class="d-flex me-lg-3 my-2 my-lg-0" role="search" method="get" action="{% url 'global_search' %}">
-                <div class="input-group input-group-sm">
-                    <input type="search" name="q" value="{{ request.GET.q|default:'' }}" class="form-control"
-                           placeholder="{% trans 'Überall suchen…' %}" aria-label="{% trans 'Suche' %}">
-                    <button type="submit" class="btn btn-outline-light" title="{% trans 'Suche' %}"><i class="bi bi-search"></i></button>
-                </div>
-            </form>
-            {% else %}
-            <ul class="navbar-nav me-auto"></ul>
-            {% endif %}
-            <ul class="navbar-nav ms-auto align-items-lg-center">
-                {# Theme toggle (light/dark) #}
-                <li class="nav-item me-lg-2">
-                    <button type="button" class="btn btn-sm btn-outline-light" id="themeToggle"
-                            title="{% trans 'Hell/Dunkel umschalten' %}" aria-label="{% trans 'Hell/Dunkel umschalten' %}">
-                        <i class="bi bi-moon-stars" data-theme-icon></i>
-                    </button>
-                </li>
-                {# Language switcher #}
-                <li class="nav-item dropdown me-lg-2">
-                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-translate"></i> {{ LANGUAGE_CODE|upper }}
+        {% endif %}
+        <a href="{{ url_scan }}" class="icon-btn d-none d-lg-inline-grid" title="{% trans 'Code scannen' %}"
+           aria-label="{% trans 'Code scannen' %}"><i class="bi bi-upc-scan"></i></a>
+        {# Notifications (bell) #}
+        <div class="dropdown">
+            <button type="button" class="icon-btn" data-bs-toggle="dropdown" aria-expanded="false"
+                    aria-label="{% trans 'Benachrichtigungen' %}">
+                <i class="bi bi-bell"></i>
+                {% if notif_unread %}<span class="notif-count badge rounded-pill text-bg-danger">{{ notif_unread }}</span>{% endif %}
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" style="width:min(360px, 92vw)">
+                <li><h6 class="dropdown-header">{% trans "Benachrichtigungen" %}</h6></li>
+                {% if notif_overdue %}
+                <li>
+                    <a class="dropdown-item text-wrap" href="{{ url_loans }}">
+                        <i class="bi bi-exclamation-triangle-fill text-danger"></i>
+                        {% blocktrans count counter=notif_overdue %}{{ counter }} überfällige Ausleihe{% plural %}{{ counter }} überfällige Ausleihen{% endblocktrans %}
                     </a>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        {% get_available_languages as LANGUAGES %}
-                        {% for code, name in LANGUAGES %}
-                        <li>
-                            <form method="post" action="{% url 'set_language' %}">
-                                {% csrf_token %}
-                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                <input type="hidden" name="language" value="{{ code }}">
-                                <button type="submit" class="dropdown-item {% if code == LANGUAGE_CODE %}active{% endif %}">
-                                    {{ name }}
-                                </button>
-                            </form>
-                        </li>
-                        {% endfor %}
-                    </ul>
                 </li>
-                {% if user.is_authenticated %}
-                {# Notifications (bell) #}
-                <li class="nav-item dropdown me-lg-1">
-                    <a class="nav-link position-relative" href="#" role="button" data-bs-toggle="dropdown"
-                       aria-expanded="false" aria-label="{% trans 'Benachrichtigungen' %}">
-                        <i class="bi bi-bell"></i>
-                        {% if notif_unread %}
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger"
-                              style="font-size:.6rem">{{ notif_unread }}</span>
-                        {% endif %}
+                {% endif %}
+                {% for n in notif_items %}
+                <li>
+                    <a class="dropdown-item text-wrap {% if not n.read_at %}fw-semibold{% endif %}"
+                       href="{% url 'notification_open' n.pk %}">
+                        <i class="bi {% if n.kind == 'share' %}bi-people{% else %}bi-person-plus{% endif %} text-primary"></i>
+                        {{ n.message }}
+                        <small class="text-body-secondary d-block fw-normal">
+                            {% blocktrans with time=n.created_at|timesince %}vor {{ time }}{% endblocktrans %}
+                        </small>
                     </a>
-                    <ul class="dropdown-menu dropdown-menu-end" style="min-width:320px;max-width:380px">
-                        <li><h6 class="dropdown-header">{% trans "Benachrichtigungen" %}</h6></li>
-                        {% if notif_overdue %}
-                        <li>
-                            <a class="dropdown-item text-wrap" href="{% url 'dashboard' %}">
-                                <i class="bi bi-exclamation-triangle-fill text-danger"></i>
-                                {% blocktrans count counter=notif_overdue %}{{ counter }} überfällige Ausleihe{% plural %}{{ counter }} überfällige Ausleihen{% endblocktrans %}
-                            </a>
-                        </li>
-                        {% endif %}
-                        {% for n in notif_items %}
-                        <li>
-                            <a class="dropdown-item text-wrap {% if not n.read_at %}fw-semibold{% endif %}"
-                               href="{% url 'notification_open' n.pk %}">
-                                <i class="bi {% if n.kind == 'share' %}bi-people{% else %}bi-person-plus{% endif %} text-primary"></i>
-                                {{ n.message }}
-                                <small class="text-body-secondary d-block fw-normal">
-                                    {% blocktrans with time=n.created_at|timesince %}vor {{ time }}{% endblocktrans %}
-                                </small>
-                            </a>
-                        </li>
-                        {% empty %}
-                        {% if not notif_overdue %}
-                        <li><span class="dropdown-item-text text-body-secondary small">{% trans "Keine Benachrichtigungen." %}</span></li>
-                        {% endif %}
-                        {% endfor %}
-                        {% if notif_unread %}
-                        <li><hr class="dropdown-divider"></li>
-                        <li class="px-3 py-1">
-                            <form method="post" action="{% url 'notifications_read_all' %}">
-                                {% csrf_token %}
-                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
-                                    {% trans "Alle als gelesen markieren" %}
-                                </button>
-                            </form>
-                        </li>
-                        {% endif %}
-                    </ul>
                 </li>
-                <li class="nav-item"><a class="nav-link" href="#" id="startTour"><i class="bi bi-question-circle"></i> {% trans "Hilfe" %}</a></li>
-                <li class="nav-item dropdown me-lg-2">
-                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-person-circle"></i> {{ user }}
-                    </a>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li>
-                            <a class="dropdown-item" href="{% url 'profile' %}">
-                                <i class="bi bi-person"></i> {% trans "Mein Profil" %}
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="{% url 'password_change' %}">
-                                <i class="bi bi-key"></i> {% trans "Passwort ändern" %}
-                            </a>
-                        </li>
-                        {% if user.is_staff %}
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <a class="dropdown-item" href="{% url 'site_settings' %}">
-                                <i class="bi bi-sliders"></i> {% trans "Systemeinstellungen" %}
-                            </a>
-                        </li>
-                        {% endif %}
-                    </ul>
-                </li>
-                <li class="nav-item">
-                    <form method="post" action="{% url 'logout' %}" class="d-inline">
+                {% empty %}
+                {% if not notif_overdue %}
+                <li><span class="dropdown-item-text text-body-secondary small">{% trans "Keine Benachrichtigungen." %}</span></li>
+                {% endif %}
+                {% endfor %}
+                {% if notif_unread %}
+                <li><hr class="dropdown-divider"></li>
+                <li class="px-3 py-1">
+                    <form method="post" action="{% url 'notifications_read_all' %}">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-outline-light">{% trans "Abmelden" %}</button>
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
+                            {% trans "Alle als gelesen markieren" %}
+                        </button>
                     </form>
                 </li>
-                {% else %}
-                <li class="nav-item"><a class="nav-link" href="{% url 'login' %}">{% trans "Anmelden" %}</a></li>
-                {% if site_config.registration_enabled %}
-                <li class="nav-item"><a class="nav-link" href="{% url 'register' %}">{% trans "Registrieren" %}</a></li>
-                {% endif %}
                 {% endif %}
             </ul>
         </div>
+        {% endif %}
+        {# Account, language and appearance #}
+        <div class="dropdown">
+            <button type="button" class="icon-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                    aria-label="{% if user.is_authenticated %}{% trans 'Konto und Einstellungen' %}{% else %}{% trans 'Sprache und Darstellung' %}{% endif %}">
+                <i class="bi {% if user.is_authenticated %}bi-person-circle{% else %}bi-gear{% endif %}"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" style="min-width:250px">
+                {% if user.is_authenticated %}
+                <li><h6 class="dropdown-header">{{ user }}</h6></li>
+                <li><a class="dropdown-item" href="{% url 'profile' %}"><i class="bi bi-person"></i> {% trans "Mein Profil" %}</a></li>
+                <li><a class="dropdown-item" href="{% url 'password_change' %}"><i class="bi bi-key"></i> {% trans "Passwort ändern" %}</a></li>
+                {% if user.is_staff %}
+                <li><a class="dropdown-item" href="{% url 'site_settings' %}"><i class="bi bi-sliders"></i> {% trans "Systemeinstellungen" %}</a></li>
+                {% endif %}
+                <li><hr class="dropdown-divider"></li>
+                {% endif %}
+                <li>
+                    <button type="button" class="dropdown-item" id="themeToggle">
+                        <i class="bi bi-moon-stars" data-theme-icon></i> {% trans "Hell/Dunkel umschalten" %}
+                    </button>
+                </li>
+                {% get_available_languages as LANGUAGES %}
+                {% for code, name in LANGUAGES %}
+                {% if code != LANGUAGE_CODE %}
+                <li>
+                    <form method="post" action="{% url 'set_language' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <input type="hidden" name="language" value="{{ code }}">
+                        <button type="submit" class="dropdown-item"><i class="bi bi-translate"></i> {% get_language_info for code as lang %}{{ lang.name_local|capfirst }}</button>
+                    </form>
+                </li>
+                {% endif %}
+                {% endfor %}
+                {% if user.is_authenticated %}
+                <li><button type="button" class="dropdown-item" id="startTour"><i class="bi bi-question-circle"></i> {% trans "Rundgang starten" %}</button></li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form method="post" action="{% url 'logout' %}" id="logoutForm">
+                        {% csrf_token %}
+                        <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right"></i> {% trans "Abmelden" %}</button>
+                    </form>
+                </li>
+                {% endif %}
+            </ul>
+        </div>
+        {% if user.is_authenticated %}
+        <button type="button" class="icon-btn d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar"
+                aria-controls="sidebar" aria-label="{% trans 'Menü' %}"><i class="bi bi-list"></i></button>
+        {% else %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'login' %}">{% trans "Anmelden" %}</a>
+        {% endif %}
+    </div>
+</header>
+
+{% if user.is_authenticated %}
+<nav class="sidebar offcanvas-lg offcanvas-end" tabindex="-1" id="sidebar" aria-label="{% trans 'Hauptnavigation' %}">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title h5">{% trans "Menü" %}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="{% trans 'Schließen' %}"></button>
+    </div>
+    <div class="offcanvas-body">
+        <a class="side-link {% if request.path == url_home %}active{% endif %}" href="{{ url_home }}"><i class="bi bi-house"></i> {% trans "Übersicht" %}</a>
+        <a class="side-link {% if request.path == url_collections %}active{% endif %}" href="{{ url_collections }}"><i class="bi bi-collection"></i> {% trans "Sammlungen" %}</a>
+        <a class="side-link {% if request.path == url_loans %}active{% endif %}" href="{{ url_loans }}"><i class="bi bi-arrow-left-right"></i> {% trans "Ausleihen" %}
+            {% if notif_overdue %}<span class="badge text-bg-danger ms-auto">{{ notif_overdue }}</span>{% endif %}</a>
+        <a class="side-link {% if request.path == url_prices %}active{% endif %}" href="{{ url_prices }}"><i class="bi bi-tags"></i> {% trans "Preissuche" %}</a>
+        {% if nav_collections %}
+        <div class="side-heading">{% trans "Deine Sammlungen" %}</div>
+        {% for c in nav_collections %}
+        <a class="side-link {% if collection.pk == c.pk %}active{% endif %}" href="{% url 'collection_detail' c.pk %}">
+            <span class="text-truncate">{{ c.name }}</span>
+            {% if c.owner_id != user.id %}<i class="bi bi-people ms-auto" title="{% trans 'geteilt' %}"></i>{% endif %}
+        </a>
+        {% endfor %}
+        {% endif %}
+        <a class="side-link" href="{% url 'collection_create' %}"><i class="bi bi-plus-lg"></i> {% trans "Neue Sammlung" %}</a>
     </div>
 </nav>
+{% endif %}
 
-<main class="container py-4">
+<main class="app-main"><div class="app-inner">
     {% if site_config.maintenance_mode and user.is_staff %}
     <div class="alert alert-danger text-center mb-3" role="alert">
         <i class="bi bi-tools"></i> {% trans "Wartungsmodus aktiv — normale Benutzer sehen nur die Wartungsseite." %}
@@ -188,24 +195,31 @@
         <i class="bi bi-megaphone"></i> {{ site_config.announcement_text }}
     </div>
     {% endif %}
-    {% if messages %}
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
-            {{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-        {% endfor %}
-    {% endif %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="status">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{% trans 'Schließen' %}"></button>
+    </div>
+    {% endfor %}
 
     {% block content %}{% endblock %}
-</main>
+</div></main>
 
-<footer class="container text-center text-muted py-4 small">
-    <div class="mb-1">Collection Management System</div>
-    <a class="link-secondary text-decoration-none" href="{% url 'imprint' %}">{% trans "Impressum" %}</a>
-    <span class="mx-1">·</span>
-    <a class="link-secondary text-decoration-none" href="{% url 'privacy' %}">{% trans "Datenschutz" %}</a>
+<footer class="app-footer">
+    Collection Management System ·
+    <a class="text-decoration-none" href="{% url 'imprint' %}">{% trans "Impressum" %}</a> ·
+    <a class="text-decoration-none" href="{% url 'privacy' %}">{% trans "Datenschutz" %}</a>
 </footer>
+
+{% if user.is_authenticated %}
+<nav class="bottomnav" aria-label="{% trans 'Schnellzugriff' %}">
+    <a href="{{ url_home }}" {% if request.path == url_home %}class="active" aria-current="page"{% endif %}><i class="bi bi-house"></i>{% trans "Übersicht" %}</a>
+    <a href="{{ url_collections }}" {% if request.path == url_collections or collection.pk %}class="active"{% endif %}><i class="bi bi-collection"></i>{% trans "Sammlungen" %}</a>
+    <a href="{% url 'quick_add' %}{% if collection.pk %}?collection={{ collection.pk }}{% endif %}" class="bottomnav-add"><i class="bi bi-plus-lg"></i>{% trans "Hinzufügen" %}</a>
+    <a href="{{ url_scan }}" {% if request.path == url_scan %}class="active" aria-current="page"{% endif %}><i class="bi bi-upc-scan"></i>{% trans "Scannen" %}</a>
+    <a href="{{ url_search }}" {% if request.path == url_search %}class="active" aria-current="page"{% endif %}><i class="bi bi-search"></i>{% trans "Suche" %}</a>
+</nav>
+{% endif %}
 
 <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
 <script src="{% static 'vendor/introjs/intro.min.js' %}"></script>

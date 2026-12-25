@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load i18n %}
 {% block title %}{{ title }} · CMS{% endblock %}
+{% block body_class %}no-bottomnav{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-7">
@@ -13,9 +14,9 @@
             <form method="post" novalidate>
                 {% csrf_token %}
                 {% include 'collections/_form_fields.html' %}
-                <div class="d-flex gap-2">
+                <div class="form-actions">
                     <button type="submit" class="btn btn-primary">{% trans "Speichern" %}</button>
-                    <a href="{% url 'collection_detail' collection.pk %}" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
+                    <a href="{% url 'collection_detail' collection.pk %}#types" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
                 </div>
             </form>
         </div></div>

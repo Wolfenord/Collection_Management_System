@@ -2,33 +2,31 @@
 {% if collections %}
 <div class="row g-3">
     {% for collection in collections %}
-    <div class="col-md-6 col-lg-4">
-        <div class="card h-100 shadow-sm collection-card">
+    <div class="col-sm-6 col-xl-4">
+        <div class="card h-100 collection-card">
+            {% if collection.covers %}
+            <div class="cover-strip">{% for cover in collection.covers %}<img src="{{ cover }}" alt="" loading="lazy">{% endfor %}</div>
+            {% else %}
+            <div class="cover-strip is-empty"><i class="bi bi-collection"></i></div>
+            {% endif %}
             <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start">
-                    <h3 class="h5 card-title">
-                        <a href="{% url 'collection_detail' collection.pk %}" class="stretched-link text-decoration-none">
-                            {{ collection.name }}
-                        </a>
-                    </h3>
-                    {% if collection.owner_id != request.user.id %}
-                    <span class="badge text-bg-info">{% trans "geteilt" %}</span>
-                    {% endif %}
+                <h3 class="h5 card-title mb-1">
+                    <a href="{% url 'collection_detail' collection.pk %}" class="stretched-link text-decoration-none">{{ collection.name }}</a>
+                </h3>
+                {% if collection.description %}<p class="text-muted small mb-2">{{ collection.description|truncatewords:14 }}</p>{% endif %}
+                <div class="small text-muted">
+                    {% blocktrans count counter=collection.item_count %}{{ counter }} Gegenstand{% plural %}{{ counter }} Gegenstände{% endblocktrans %}
+                    {% if collection.owner_id != request.user.id %}· <i class="bi bi-people"></i> {% blocktrans with owner=collection.owner %}geteilt von {{ owner }}{% endblocktrans %}{% endif %}
                 </div>
-                <p class="card-text text-muted small">{{ collection.description|default:_("Keine Beschreibung.")|truncatewords:20 }}</p>
-            </div>
-            <div class="card-footer bg-transparent d-flex justify-content-between small text-muted">
-                <span><i class="bi bi-box-seam"></i> {% blocktrans count counter=collection.item_count %}{{ counter }} Gegenstand{% plural %}{{ counter }} Gegenstände{% endblocktrans %}</span>
-                <span>{{ collection.owner }}</span>
             </div>
         </div>
     </div>
     {% endfor %}
 </div>
 {% else %}
-<div class="text-center text-muted py-5 border rounded bg-white">
-    <i class="bi bi-collection display-5 d-block mb-2"></i>
-    {% trans "Noch keine Sammlungen." %}
-    <a href="{% url 'collection_create' %}">{% trans "Erstelle deine erste Sammlung." %}</a>
+<div class="empty-state">
+    <i class="bi bi-collection"></i>
+    <h2 class="h5">{% trans "Noch keine Sammlungen." %}</h2>
+    <a href="{% url 'collection_create' %}" class="btn btn-primary mt-2">{% trans "Erstelle deine erste Sammlung." %}</a>
 </div>
 {% endif %}
