@@ -23,11 +23,13 @@ import uuid
 import zipfile
 from datetime import date, datetime
 
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
 
+from .dynamic_forms import clean_default
 from .lookup_providers import VALID_ATTRIBUTES, VALID_MEDIA_KINDS
 from .models import (GALLERY_KEY, Collection, FieldDefinition, FieldType, Item,
                      ItemAsset, ItemType, Loan, SavedView)
@@ -102,6 +104,12 @@ def _clean_config(field_type: str, config) -> dict:
     currency = config.get('currency')
     if isinstance(currency, str) and 0 < len(currency) <= 3:
         cleaned['currency'] = currency
+    try:
+        default = clean_default(field_type, cleaned, config.get('default'))
+    except ValidationError:
+        default = None
+    if default is not None:
+        cleaned['default'] = default
     return cleaned
 
 

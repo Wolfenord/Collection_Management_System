@@ -230,3 +230,9 @@ msgstr "Saving failed."
 
 msgid "Netzwerkfehler."
 msgstr "Network error."
+
+msgid "— kein Standardwert —"
+msgstr "— no default value —"
+
+msgid "Bei neuen Gegenständen angekreuzt"
+msgstr "Ticked for new items"

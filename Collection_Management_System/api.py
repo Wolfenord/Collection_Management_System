@@ -27,7 +27,7 @@ from django.utils.translation import gettext as _
 
 from accounts.models import ApiToken
 
-from .dynamic_forms import ITEM_TYPE_KEY, DynamicItemForm
+from .dynamic_forms import ITEM_TYPE_KEY, DynamicItemForm, default_values
 from .filters import ItemFilterForm
 from .models import Collection, Item
 from .runtime_settings import get_setting
@@ -103,6 +103,8 @@ def _save_item(request, collection, payload, instance=None, merge=False):
     if merge and instance is not None:
         values = {**(instance.values or {}), **values}
     data = dict(values)
+    if instance is None:
+        data = {**default_values(collection.fields.all()), **data}
     if collection.item_types.exists():
         if 'item_type' in payload:
             data[ITEM_TYPE_KEY] = payload.get('item_type') or ''

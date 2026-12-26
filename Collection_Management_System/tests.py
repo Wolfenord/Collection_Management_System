@@ -2042,6 +2042,14 @@ class ApiTests(TestCase):
         self.auth = {'headers': {'Authorization': f'Bearer {self.token_key}'}}
         self.items_url = reverse('api_items', args=[self.col.pk])
 
+    def test_defaults_fill_only_values_that_were_left_out(self):
+        self.col.fields.filter(key='ort').update(config={'default': 'Regal A'})
+        for values, expected in (({'name': 'A'}, 'Regal A'), ({'name': 'B', 'ort': ''}, '')):
+            resp = self.client.post(self.items_url, json.dumps({'values': values}),
+                                    content_type='application/json', **self.auth)
+            self.assertEqual(resp.status_code, 201)
+            self.assertEqual(resp.json()['values']['ort'], expected)
+
     def test_disabled_api_rejects_valid_token(self):
         self.rs.set_setting('api_enabled', False)
         resp = self.client.get(reverse('api_collections'), **self.auth)
