@@ -15,10 +15,12 @@ from django import forms
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
 from django.core.serializers.json import DjangoJSONEncoder
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext_lazy as _
 
 from . import lookup_providers
-from .models import FieldType, Item, ItemAsset, title_key
+from .models import FieldDefinition, FieldType, Item, ItemAsset, title_key
 
 FILE_TYPES = {FieldType.IMAGE, FieldType.FILE}
 NUMERIC_TYPES = {FieldType.NUMBER, FieldType.YEAR, FieldType.DECIMAL, FieldType.PRICE}
@@ -54,6 +56,15 @@ def _to_jsonable(value):
     if isinstance(value, Decimal):
         return float(value)
     return json.loads(json.dumps(value, cls=DjangoJSONEncoder))
+
+
+def _parse_datetime(value):
+    """Stored ISO string -> datetime. The browser's input shows nothing for a
+    string with a UTC offset, and saving the form would then erase the value."""
+    try:
+        return parse_datetime(value) or value
+    except (TypeError, ValueError):
+        return value
 
 
 def build_form_field(fd, *, required: bool) -> forms.Field:
@@ -124,6 +135,39 @@ def build_form_field(fd, *, required: bool) -> forms.Field:
                            widget=forms.TextInput(attrs={'class': 'form-control'}), **common)
 
 
+def _is_blank(value) -> bool:
+    """No default given (0 is one, an unticked checkbox is not)."""
+    return value is False or value in (None, '', [])
+
+
+def clean_default(field_type: str, config: dict, raw):
+    """Validate a field's default value with the same form field an item uses.
+
+    Returns the JSON value to store as ``config['default']`` or None for "no
+    default". Raises ``forms.ValidationError`` when the value does not fit.
+    """
+    if field_type in FILE_TYPES or _is_blank(raw):
+        return None
+    if not isinstance(raw, (bool, list)):
+        raw = str(raw)
+    if field_type == FieldType.MULTICHOICE and isinstance(raw, str):
+        raw = [line.strip() for line in raw.splitlines() if line.strip()]
+    fd = FieldDefinition(field_type=field_type, config=config)
+    value = build_form_field(fd, required=False).clean(raw)
+    if _is_blank(value):
+        return None
+    if field_type == FieldType.DATETIME:
+        # The notation of the datetime-local input (no seconds, no UTC offset).
+        return timezone.localtime(value).strftime('%Y-%m-%dT%H:%M')
+    return _to_jsonable(value)
+
+
+def default_values(field_defs) -> dict:
+    """``{field key: default}`` of all fields that have a default value."""
+    return {fd.key: fd.config['default'] for fd in field_defs
+            if fd.field_type not in FILE_TYPES and 'default' in (fd.config or {})}
+
+
 class DynamicItemForm(forms.Form):
     """A form whose fields are generated from a collection's FieldDefinitions."""
 
@@ -134,6 +178,9 @@ class DynamicItemForm(forms.Form):
         self.field_defs = list(collection.fields.all())
         values = (instance.values if instance else {}) or {}
         assets = {a.field_key: a for a in instance.assets.all()} if instance else {}
+        if instance is None:
+            # Defaults only prefill new items; explicit initial values win.
+            self.initial = {**default_values(self.field_defs), **self.initial}
 
         # "Art" selector (only if the collection defines item types).
         item_types = collection.item_types.all()
@@ -152,7 +199,10 @@ class DynamicItemForm(forms.Form):
                 if asset:
                     self.initial[fd.key] = asset.file
             elif fd.key in values and values[fd.key] not in (None, ''):
-                self.initial[fd.key] = values[fd.key]
+                value = values[fd.key]
+                if fd.field_type == FieldType.DATETIME:
+                    value = _parse_datetime(value)
+                self.initial[fd.key] = value
 
         self.suggestions = self._add_suggestions()
 

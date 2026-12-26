@@ -4110,3 +4110,21 @@ msgstr "Current"
 
 msgid "Ersetzen durch"
 msgstr "Replace with"
+
+msgid "Standardwert"
+msgstr "Default value"
+
+msgid "Optional: Damit ist das Feld bei neuen Gegenständen vorausgefüllt. Bestehende Gegenstände ändern sich nicht."
+msgstr "Optional: Prefills the field for new items. Existing items do not change."
+
+#, python-format
+msgid "In dieser Sammlung gibt es bereits ein Feld „%(label)s“."
+msgstr "This collection already has a field “%(label)s”."
+
+#, python-format
+msgid "Der Schlüssel „%(key)s“ wird in dieser Sammlung bereits verwendet."
+msgstr "The key “%(key)s” is already used in this collection."
+
+#, python-format
+msgid "In dieser Sammlung gibt es bereits eine Art „%(name)s“."
+msgstr "This collection already has a type “%(name)s”."

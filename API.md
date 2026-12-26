@@ -31,6 +31,10 @@ Authorization: Bearer <token>        # or:  X-Api-Key: <token>
 | PATCH | `/api/collections/<id>/items/<item_id>/` | merge values into the existing ones |
 | DELETE | `/api/collections/<id>/items/<item_id>/` | move to the collection's trash (restorable in the UI) |
 
+When creating an item, fields left out of `values` get their default value
+(`config.default` in the schema), if one is set. Send `""` to leave such a
+field empty.
+
 File/image fields cannot be written through the API (upload via the web UI);
 their stored references appear read-only in `values`.
 

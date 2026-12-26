@@ -16,7 +16,7 @@
                 {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
 
                 {# Rendered together with the options editor below, right after the type. #}
-                <div class="d-none">{{ form.choices_text }}</div>
+                <div class="d-none">{{ form.choices_text }}{{ form.default_text }}</div>
                 {% with field=form.label %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">
                             {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
                         </label>
@@ -46,6 +46,16 @@
                         <div class="form-text">{% trans "Diese Optionen erscheinen später als Auswahlliste beim Gegenstand. Die Reihenfolge folgt der Eingabe." %}</div>
                         {% for error in form.choices_text.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                     </div>
+                {% with field=form.default_text %}
+                    <div class="mb-3" id="defaultEditor" data-store="{{ field.id_for_label }}"
+                         data-type-select="{{ form.field_type.id_for_label }}"
+                         data-choices-store="{{ form.choices_text.id_for_label }}">
+                        <label class="form-label" for="defaultInput">{{ field.label }}</label>
+                        <div id="defaultControl"></div>
+                        <div class="form-text">{{ field.help_text }}</div>
+                        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                    </div>
+                {% endwith %}
                 {% with field=form.required %}
                 <div class="mb-3 form-check">
                     {{ field }}

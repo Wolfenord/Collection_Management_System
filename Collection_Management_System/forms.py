@@ -5,6 +5,7 @@ from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
 from . import lookup_providers, runtime_settings
+from .dynamic_forms import clean_default
 from .models import Collection, CollectionShare, FieldDefinition, FieldType, ItemType
 
 CHOICE_FIELD_TYPES = {FieldType.CHOICE, FieldType.MULTICHOICE}
@@ -87,6 +88,13 @@ class FieldDefinitionForm(forms.ModelForm):
         required=False, label=_('Auswahlmöglichkeiten'),
         widget=forms.HiddenInput(attrs={'data-choices-store': ''}),
     )
+    # Same principle: field_form.js shows an input matching the field type and
+    # writes its value here (multiple choice: one option per line).
+    default_text = forms.CharField(
+        required=False, label=_('Standardwert'), widget=forms.HiddenInput(),
+        help_text=_('Optional: Damit ist das Feld bei neuen Gegenständen vorausgefüllt. '
+                    'Bestehende Gegenstände ändern sich nicht.'),
+    )
     lookup_attribute = forms.ChoiceField(
         required=False, label=_('Automatisch befüllen mit'),
         help_text=_('Optional: Welcher Wert aus der externen Datenbank (z. B. nach ISBN-Scan) '
@@ -129,16 +137,46 @@ class FieldDefinitionForm(forms.ModelForm):
             config = self.instance.config or {}
             self.fields['choices_text'].initial = '\n'.join(config.get('choices', []))
             self.fields['lookup_attribute'].initial = config.get('lookup_attribute', '')
+            default = config.get('default', '')
+            if isinstance(default, list):
+                default = '\n'.join(default)
+            self.fields['default_text'].initial = 'true' if default is True else str(default)
+
+    def _siblings(self):
+        """The other fields of the collection."""
+        return self.collection.fields.exclude(pk=self.instance.pk)
+
+    def clean_label(self):
+        label = self.cleaned_data['label']
+        if label != self.instance.label and self._siblings().filter(label__iexact=label).exists():
+            raise forms.ValidationError(
+                _('In dieser Sammlung gibt es bereits ein Feld „%(label)s“.') % {'label': label})
+        return label
 
     def clean_key(self):
         key = self.cleaned_data.get('key') or ''
         if not key:
-            key = slugify(self.cleaned_data.get('label', ''))
+            # Item values are stored under the key, so an existing one is kept.
+            return self.instance.key or self._generate_key()
         if key.startswith('_'):
             # Leading underscores are reserved for internal keys (e.g. the
             # per-item photo gallery stores assets under '__gallery').
             raise forms.ValidationError(
                 _('Schlüssel dürfen nicht mit „_“ beginnen (intern reserviert).'))
+        # The model's unique constraint is not checked by the form, because
+        # ``collection`` is not one of its fields.
+        if self._siblings().filter(key=key).exists():
+            raise forms.ValidationError(
+                _('Der Schlüssel „%(key)s“ wird in dieser Sammlung bereits verwendet.') % {'key': key})
+        return key
+
+    def _generate_key(self) -> str:
+        """A free key derived from the label ("ort", "ort-2", …)."""
+        base = slugify(self.cleaned_data.get('label', ''))[:70].strip('-_') or 'feld'
+        taken = set(self._siblings().values_list('key', flat=True))
+        key, number = base, 2
+        while key in taken:
+            key, number = f'{base}-{number}', number + 1
         return key
 
     def clean(self):
@@ -155,6 +193,17 @@ class FieldDefinitionForm(forms.ModelForm):
             config['lookup_attribute'] = attribute
         else:
             config.pop('lookup_attribute', None)
+
+        config.pop('default', None)
+        field_type = cleaned.get('field_type')
+        if field_type:
+            try:
+                default = clean_default(field_type, config, cleaned.get('default_text'))
+            except forms.ValidationError as error:
+                self.add_error('default_text', error)
+            else:
+                if default is not None:
+                    config['default'] = default
 
         self.instance.config = config
         return cleaned
@@ -189,6 +238,13 @@ class ItemTypeForm(forms.ModelForm):
             widget=forms.CheckboxSelectMultiple(attrs={'class': 'form-check-input'}),
             initial=(self.instance.required_fields.all() if self.instance.pk else None),
         )
+
+    def clean_name(self):
+        name = self.cleaned_data['name']
+        if self.collection.item_types.exclude(pk=self.instance.pk).filter(name=name).exists():
+            raise forms.ValidationError(
+                _('In dieser Sammlung gibt es bereits eine Art „%(name)s“.') % {'name': name})
+        return name
 
     def save(self, commit=True):
         item_type = super().save(commit=commit)

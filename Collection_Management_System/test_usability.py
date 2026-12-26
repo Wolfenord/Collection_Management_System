@@ -10,8 +10,10 @@ from django.urls import reverse
 from django.utils import translation
 
 from .forms import SiteSettingsForm
-from .models import Collection, CollectionShare, FieldType, Item, ItemAsset, Loan
+from .imports import import_table
+from .models import Collection, CollectionShare, FieldType, Item, ItemAsset, ItemType, Loan
 from .rendering import item_summary, render_cell
+from .restore import _clean_config
 from .tests import MEDIA, TestCase, add_field, make_png
 
 User = get_user_model()
@@ -228,6 +230,113 @@ class UploadInputTests(UsabilityTestCase):
         item.refresh_from_db()
         self.assertFalse(item.values.get('bild'))
         self.assertFalse(item.assets.exists())
+
+
+class FieldFormTests(UsabilityTestCase):
+    """Creating fields: free keys, clear errors and default values."""
+
+    def create(self, label, field_type='text', **data):
+        return self.client.post(reverse('field_create', args=[self.books.pk]),
+                                {'label': label, 'field_type': field_type, 'order': 9, **data})
+
+    def default_of(self, label):
+        return self.books.fields.get(label=label).config.get('default')
+
+    def test_generated_key_avoids_existing_ones(self):
+        self.assertEqual(self.create('Preis (€)').status_code, 302)
+        self.assertEqual(self.books.fields.get(label='Preis (€)').key, 'preis-2')
+        for label in ('???', '!!!', 'x' * 150):
+            self.assertEqual(self.create(label).status_code, 302)
+        self.assertEqual(self.books.fields.get(label='!!!').key, 'feld-2')
+
+    def test_duplicate_label_and_key_are_reported(self):
+        count = self.books.fields.count()
+        self.assertIn('label', self.create('preis').context['form'].errors)
+        self.assertIn('key', self.create('Neu', key='preis').context['form'].errors)
+        self.assertEqual(self.books.fields.count(), count)
+
+    def test_editing_without_a_key_keeps_the_key(self):
+        field = self.books.fields.get(key='preis')
+        self.client.post(reverse('field_edit', args=[self.books.pk, field.pk]),
+                         {'label': 'Kaufpreis', 'key': '', 'field_type': 'price', 'order': 3})
+        field.refresh_from_db()
+        self.assertEqual((field.label, field.key), ('Kaufpreis', 'preis'))
+
+    def test_duplicate_item_type_is_reported(self):
+        ItemType.objects.create(collection=self.books, name='Roman')
+        resp = self.client.post(reverse('type_create', args=[self.books.pk]), {'name': 'Roman', 'order': 1})
+        self.assertIn('name', resp.context['form'].errors)
+
+    def test_default_is_validated_and_stored_per_type(self):
+        cases = [
+            ('text', 'Regal A', 'Regal A'), ('textarea', 'a\nb', 'a\nb'), ('number', '3', 3),
+            ('decimal', '1.5', 1.5), ('price', '12.50', 12.5), ('boolean', 'true', True),
+            ('date', '2026-01-31', '2026-01-31'), ('year', '1999', 1999), ('time', '08:30', '08:30:00'),
+            ('datetime', '2026-07-01T08:30', '2026-07-01T08:30'), ('choice', 'B', 'B'),
+            ('multichoice', 'A\nB', ['A', 'B']), ('url', 'https://example.org/', 'https://example.org/'),
+            ('email', 'a@example.org', 'a@example.org'), ('number', '0', 0),
+            ('text', '', None), ('boolean', '', None), ('image', 'x', None),
+        ]
+        for index, (field_type, raw, stored) in enumerate(cases):
+            with self.subTest(field_type=field_type, raw=raw):
+                resp = self.create(f'F{index}', field_type, choices_text='A\nB', default_text=raw)
+                self.assertEqual(resp.status_code, 302)
+                self.assertEqual(self.default_of(f'F{index}'), stored)
+        for field_type, raw in (('number', 'abc'), ('choice', 'C'), ('email', 'x'), ('url', 'javascript:1')):
+            with self.subTest(field_type=field_type, raw=raw):
+                resp = self.create('Falsch', field_type, choices_text='A', default_text=raw)
+                self.assertIn('default_text', resp.context['form'].errors)
+
+    def test_default_can_be_changed_and_removed(self):
+        self.create('Zustand', default_text='gut')
+        field = self.books.fields.get(label='Zustand')
+        url = reverse('field_edit', args=[self.books.pk, field.pk])
+        self.assertEqual(self.client.get(url).context['form']['default_text'].value(), 'gut')
+        data = {'label': 'Zustand', 'field_type': 'text', 'order': 9}
+        self.client.post(url, {**data, 'default_text': 'neu'})
+        self.assertEqual(self.default_of('Zustand'), 'neu')
+        self.client.post(url, {**data, 'default_text': ''})
+        self.assertIsNone(self.default_of('Zustand'))
+
+    def test_default_prefills_new_items_only(self):
+        old = self.add_item(titel='Alt')
+        self.books.fields.get(key='ort').delete()
+        self.create('Ort', default_text='Regal A')
+        self.create('Signiert', 'boolean', default_text='true')
+        create_url = reverse('item_create', args=[self.books.pk])
+        form = self.client.get(create_url).context['form']
+        self.assertEqual(form['ort'].value(), 'Regal A')
+        self.assertIs(form['signiert'].value(), True)
+        # The location kept by "save & next" wins over the default.
+        form = self.client.get(create_url, {'ort': 'Keller'}).context['form']
+        self.assertEqual(form['ort'].value(), 'Keller')
+        form = self.client.get(reverse('item_edit', args=[self.books.pk, old.pk])).context['form']
+        self.assertFalse(form['ort'].value())
+        # Emptying the prefilled field really leaves it empty.
+        self.client.post(create_url, {'titel': 'Neu', 'ort': ''})
+        self.assertFalse(Item.objects.exclude(pk=old.pk).get().values['ort'])
+
+    def test_editing_an_item_shows_its_stored_datetime(self):
+        self.create('Termin', 'datetime')
+        self.client.post(reverse('item_create', args=[self.books.pk]),
+                         {'titel': 'Momo', 'termin': '2026-07-01T08:30'})
+        page = self.client.get(reverse('item_edit', args=[self.books.pk, Item.objects.get().pk]))
+        self.assertContains(page, 'value="2026-07-01T08:30"')
+
+    def test_import_uses_defaults_for_missing_columns(self):
+        self.books.fields.get(key='ort').delete()
+        self.create('Ort', default_text='Regal A')
+        import_table(self.books, [['Titel'], ['Momo'], [None]])
+        self.assertEqual(Item.objects.get().values, {'titel': 'Momo', 'ort': 'Regal A'})
+        import_table(self.books, [['Titel', 'Ort'], ['Krabat', None]])
+        self.assertEqual(Item.objects.first().values, {'titel': 'Krabat'})
+
+    def test_restore_keeps_only_valid_defaults(self):
+        self.assertEqual(_clean_config('number', {'default': 3}), {'default': 3})
+        self.assertEqual(_clean_config('multichoice', {'choices': ['A'], 'default': ['A']}),
+                         {'choices': ['A'], 'default': ['A']})
+        for field_type, default in (('date', 5), ('url', 'javascript:1'), ('choice', {'a': 1}), ('email', [1])):
+            self.assertNotIn('default', _clean_config(field_type, {'default': default}))
 
 
 class SafetyTests(UsabilityTestCase):

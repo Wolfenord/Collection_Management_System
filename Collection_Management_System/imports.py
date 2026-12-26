@@ -5,7 +5,8 @@ Column headers are matched case-insensitively against the collection's field
 Because the Excel export writes exactly these headers, export → edit → import
 round-trips. Image/file columns (URLs in the export) cannot be imported and are
 reported as ignored; unparsable cells are dropped with a warning, the row is
-still imported.
+still imported. Fields without a column get their default value; empty cells
+stay empty.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from datetime import date, datetime, time
 
 from django.utils.translation import gettext as _
 
-from .dynamic_forms import FILE_TYPES
+from .dynamic_forms import FILE_TYPES, default_values
 from .models import FieldType, Item, ItemType
 
 _ART_HEADERS = {'art', 'typ', 'type'}
@@ -112,7 +113,8 @@ def import_table(collection, rows: list[list], user=None) -> dict:
     """
     header = [str(h).strip() if h is not None else '' for h in rows[0]]
     by_name = {}
-    for fd in collection.fields.all():
+    fields = list(collection.fields.all())
+    for fd in fields:
         by_name[fd.label.strip().lower()] = fd
         by_name[fd.key.lower()] = fd
 
@@ -127,6 +129,10 @@ def import_table(collection, rows: list[list], user=None) -> dict:
             mapping.append((index, by_name[lowered]))
         else:
             ignored.append(name)
+
+    mapped_keys = {fd.key for _index, fd in mapping}
+    defaults = {key: value for key, value in default_values(fields).items()
+                if key not in mapped_keys}
 
     created, warnings = 0, []
     for row_number, row in enumerate(rows[1:], start=2):
@@ -149,6 +155,6 @@ def import_table(collection, rows: list[list], user=None) -> dict:
         if not values and not item_type:
             continue  # fully empty row
         Item.objects.create(collection=collection, item_type=item_type,
-                            values=values, created_by=user)
+                            values={**defaults, **values}, created_by=user)
         created += 1
     return {'created': created, 'ignored_columns': ignored, 'warnings': warnings}
