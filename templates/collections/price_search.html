@@ -15,7 +15,11 @@
     <form method="get" class="row g-3">
         <div class="col-md-8">
             <label class="form-label" for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
-            {{ form.q }}
+            <div class="input-group">
+                {{ form.q }}
+                <button type="button" class="btn btn-outline-secondary" data-ocr="search" data-ocr-target="#{{ form.q.id_for_label }}"
+            title="{% trans 'Titelseite fotografieren' %}" aria-label="{% trans 'Titelseite fotografieren' %}"><i class="bi bi-camera"></i></button>
+            </div>
         </div>
         <div class="col-md-4">
             <label class="form-label" for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>
@@ -233,9 +237,11 @@
         </div>
     </div>
 </div>
+{% include 'collections/_ocr_modal.html' %}
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'js/ocr.js' %}"></script>
 <script src="{% static 'vendor/html5-qrcode/html5-qrcode.min.js' %}"></script>
 <script src="{% static 'js/scanner.js' %}"></script>
 <script nonce="{{ csp_nonce }}">

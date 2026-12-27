@@ -18,6 +18,7 @@
         const errorBox = document.getElementById('scanError');
         const F = window.Html5QrcodeSupportedFormats;
         let scanner = null;
+        let starting = Promise.resolve();
         let targetInput = null;
         let findUrl = null;
 
@@ -111,7 +112,7 @@
             });
             // Hand camera selection to the browser/OS via facingMode instead of
             // pinning a deviceId or forcing a zoom, so the device decides.
-            scanner.start(
+            starting = scanner.start(
                 { facingMode: 'environment' },
                 { fps: 10, qrbox: scanBox },
                 onDecode,
@@ -130,7 +131,10 @@
 
         function stop() {
             if (scanner) {
-                scanner.stop().then(function () { scanner.clear(); }).catch(function () {});
+                const running = scanner;
+                // stop() throws while the camera is still starting.
+                starting.then(function () { return running.stop(); })
+                    .then(function () { running.clear(); }).catch(function () {});
                 scanner = null;
             }
         }
@@ -144,6 +148,14 @@
                 start();
             });
             if (scanPage.hasAttribute('data-autostart')) start();
+            // Only one of them can use the camera: "Text aus Foto" takes over.
+            const ocrModal = document.getElementById('ocrModal');
+            if (ocrModal) {
+                ocrModal.addEventListener('show.bs.modal', function () {
+                    stop();
+                    again.classList.remove('d-none');
+                });
+            }
         }
 
         if (modalEl) {

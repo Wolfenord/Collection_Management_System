@@ -3184,9 +3184,9 @@ msgid ""
 "Zum automatischen Befüllen von Feldern kann der Server auf deine\n"
 "        aktive Aktion hin (Scan oder Suche) externe Datenbanken abfragen: "
 "Deutsche\n"
-"        Nationalbibliothek, Google Books, Open Library, MusicBrainz, TMDb, "
-"RAWG,\n"
-"        Wikidata und UPCitemdb. Übermittelt wird dabei nur der Suchbegriff "
+"        Nationalbibliothek, Google Books, Open Library, swisscovery, "
+"MusicBrainz, TMDb,\n"
+"        RAWG, Wikidata und UPCitemdb. Übermittelt wird dabei nur der Suchbegriff "
 "bzw. der\n"
 "        gescannte Code — die Anfrage geht vom Server aus, deine IP-Adresse "
 "wird an diese\n"
@@ -3194,7 +3194,7 @@ msgid ""
 msgstr ""
 "To auto-fill fields, the server can — upon your explicit action (scan or "
 "search) — query external databases: Deutsche Nationalbibliothek, Google "
-"Books, Open Library, MusicBrainz, TMDb, RAWG, Wikidata and UPCitemdb. Only "
+"Books, Open Library, swisscovery, MusicBrainz, TMDb, RAWG, Wikidata and UPCitemdb. Only "
 "the search term or scanned code is transmitted — the request originates from "
 "the server; your IP address is not sent to these services."
 
@@ -4128,3 +4128,122 @@ msgstr "The key “%(key)s” is already used in this collection."
 #, python-format
 msgid "In dieser Sammlung gibt es bereits eine Art „%(name)s“."
 msgstr "This collection already has a type “%(name)s”."
+
+#: templates/collections/_ocr_modal.html
+msgid ""
+"Text aus Fotos (z. B. von Titelseiten) erkennt dein Browser selbst; das Foto\n"
+"        wird dafür nicht übertragen. Gespeichert wird es nur, wenn du es als Bild des\n"
+"        Gegenstands übernimmst."
+msgstr ""
+"Text in photos (e.g. of title pages) is recognised by your browser itself; the photo\n"
+"        is not transmitted for this. It is only stored if you keep it as a picture of the\n"
+"        item."
+
+#: templates/collections/_ocr_modal.html
+msgid "Text aus Foto"
+msgstr "Text from photo"
+
+#: templates/collections/_ocr_modal.html
+msgid ""
+"Fotografiere die Titelseite möglichst gerade und bei gutem Licht. Danach "
+"tippst du die Zeilen an, die du brauchst."
+msgstr ""
+"Photograph the title page as straight as possible and in good light. Then "
+"tap the lines you need."
+
+#: templates/collections/_ocr_modal.html
+msgid "Bild auswählen"
+msgstr "Choose picture"
+
+#: templates/collections/_ocr_modal.html
+msgid ""
+"Liest auch Frakturschrift. Der Text wird auf deinem Gerät erkannt, das Foto "
+"wird dafür nicht hochgeladen."
+msgstr ""
+"Also reads Fraktur (blackletter). The text is recognised on your device; the"
+" photo is not uploaded for this."
+
+#: templates/collections/_ocr_modal.html
+msgid "Einen Rahmen um Text ziehen, der nicht oder falsch erkannt wurde"
+msgstr "Draw a frame around text that was missed or misread"
+
+#: templates/collections/_ocr_modal.html
+msgid "Bereich lesen"
+msgstr "Read area"
+
+#: templates/collections/_ocr_modal.html
+msgid "Drehen"
+msgstr "Rotate"
+
+#: templates/collections/_ocr_modal.html
+msgid "Neues Foto"
+msgstr "New photo"
+
+#: templates/collections/_ocr_modal.html
+msgid "Ausgewählter Text"
+msgstr "Selected text"
+
+#: templates/collections/_ocr_modal.html
+msgid "Tippe Zeilen im Bild an. Du kannst den Text hier noch korrigieren."
+msgstr "Tap lines in the picture. You can still correct the text here."
+
+#: templates/collections/_ocr_modal.html
+msgid "Übernehmen in"
+msgstr "Use for"
+
+#: templates/collections/_ocr_modal.html
+msgid "Foto auch als Bild des Gegenstands speichern"
+msgstr "Also save the photo as the item's picture"
+
+#: templates/collections/_ocr_modal.html
+msgid "Damit suchen"
+msgstr "Search with this"
+
+#: templates/collections/_ocr_modal.html
+msgid "Fertig"
+msgstr "Done"
+
+#: templates/collections/_ocr_modal.html
+msgid "Titelseite fotografieren"
+msgstr "Photograph title page"
+
+#: templates/collections/_ocr_modal.html
+msgid "Text aus Foto übernehmen"
+msgstr "Take text from a photo"
+
+#: templates/collections/_ocr_modal.html
+msgid "Ähnliche Treffer"
+msgstr "Similar results"
+
+#: templates/collections/_ocr_modal.html
+msgid "Auch bei alter Schreibweise, anderer Wortfolge oder Lesefehlern."
+msgstr "Even with old spelling, a different word order or misread letters."
+
+#: templates/collections/_ocr_modal.html
+#, python-format
+msgid "Nicht dabei? In „%(name)s“ anlegen"
+msgstr "Not listed? Add to “%(name)s”"
+
+#: templates/collections/_ocr_modal.html
+msgid "Kein Barcode?"
+msgstr "No barcode?"
+
+#: templates/collections/_ocr_modal.html
+msgid ""
+"Fotografiere bei älteren Büchern die Titelseite und wähle den Text aus, mit "
+"dem gesucht werden soll."
+msgstr ""
+"For older books, photograph the title page and choose the text to search "
+"for."
+
+#: templates/collections/_ocr_modal.html
+msgid "swisscovery (Alte Bücher · Titelsuche)"
+msgstr "swisscovery (old books · title search)"
+
+#: templates/collections/_ocr_modal.html
+msgid ""
+"Verbundkatalog der Schweizer Bibliotheken: findet auch Bücher, die vor 1913 "
+"erschienen sind und deshalb in der DNB fehlen."
+msgstr ""
+"Union catalogue of the Swiss libraries: also finds books published before "
+"1913, which the DNB does not hold."

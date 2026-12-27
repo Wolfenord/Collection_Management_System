@@ -32,10 +32,14 @@ from .models import (GALLERY_KEY, Collection, CollectionShare, FieldDefinition, 
 from .rendering import LOCATION_KEYS, item_row, item_summary
 from .runtime_settings import get_setting, get_setting_for
 from .services import attach_covers, collections_for_user, create_default_fields, editable_collections
+from .text_match import clean_text, rank_similar
 
 # Field types that can't be edited inline in the items table (they need the full
 # form: file pickers, multi-select). Everything else is a single-value input.
 INLINE_NONEDITABLE_TYPES = {FieldType.IMAGE, FieldType.FILE, FieldType.MULTICHOICE}
+
+# With fewer exact hits than this the global search also lists similar titles.
+FEW_SEARCH_HITS = 5
 
 logger = logging.getLogger(__name__)
 
@@ -122,14 +126,37 @@ def dashboard(request):
     return render(request, 'collections/dashboard.html', context)
 
 
+def _similar_items(collections, query, exclude) -> list[Item]:
+    """Items resembling ``query`` although it does not occur in them literally:
+    words from several fields, old spelling, misread letters."""
+    from .filters import TEXTLIKE_TYPES
+    main_keys = {c.pk: title_key(c.fields.all()) for c in collections}
+    text_keys = {c.pk: [fd.key for fd in c.fields.all()
+                        if fd.field_type in TEXTLIKE_TYPES or fd.field_type == FieldType.YEAR]
+                 for c in collections}
+    newest = (Item.objects.filter(collection__in=collections).exclude(pk__in=exclude)
+              .order_by('-created_at').values_list('pk', 'collection_id', 'values')[:5000])
+    records = (
+        (pk, str((values or {}).get(main_keys[collection_id]) or ''),
+         # Long descriptions would match almost anything.
+         ' '.join(str((values or {}).get(key) or '')[:200] for key in text_keys[collection_id]))
+        for pk, collection_id, values in newest
+    )
+    ids = rank_similar(query, records)
+    items = (Item.objects.filter(pk__in=ids).select_related('collection', 'item_type')
+             .prefetch_related(_gallery_prefetch()))
+    return sorted(items, key=lambda item: ids.index(item.pk))
+
+
 @login_required
 def global_search(request):
     """Search across all accessible collections at once: collection names and
-    descriptions plus every text-like field value of their items."""
-    query = (request.GET.get('q') or '').strip()
+    descriptions plus every text-like field value of their items. Few exact
+    hits are complemented by similar ones (see ``text_match``)."""
+    query = clean_text(request.GET.get('q'))[:300]
     collections = list(collections_for_user(request.user).prefetch_related('fields'))
 
-    collection_hits, item_hits = [], []
+    collection_hits, item_hits, similar_hits = [], [], []
     if query:
         collection_hits = [
             c for c in collections
@@ -150,14 +177,19 @@ def global_search(request):
                 .prefetch_related(_gallery_prefetch())
                 .order_by('collection__name', '-created_at')[:get_setting('global_search_max_items')]
             )
-            fields_of = {c.pk: list(c.fields.all()) for c in collections}
-            for item in item_hits:
-                item.summary = item_summary(item, fields_of[item.collection_id])
+        if len(item_hits) < FEW_SEARCH_HITS:
+            similar_hits = _similar_items(collections, query, [item.pk for item in item_hits])
+        fields_of = {c.pk: list(c.fields.all()) for c in collections}
+        for item in item_hits + similar_hits:
+            item.summary = item_summary(item, fields_of[item.collection_id])
 
     return render(request, 'collections/search.html', {
         'query': query,
         'collection_hits': collection_hits,
         'item_hits': item_hits,
+        'similar_hits': similar_hits,
+        # Nothing found: offer to add it, as after scanning an unknown code.
+        'target': _preferred_collection(request.user) if query and not item_hits else None,
     })
 
 
@@ -797,7 +829,7 @@ def item_search(request, pk):
     if provider.search is None or not _has_lookup_mapping(collection):
         return JsonResponse({'ok': False, 'error': _('Kein Feld für die automatische '
                                                      'Befüllung zugeordnet.')}, status=400)
-    query = (request.GET.get('q') or '').strip()
+    query = (request.GET.get('q') or '').strip()[:300]
     if not query:
         return JsonResponse({'ok': False, 'error': _('Kein Suchbegriff übergeben.')}, status=400)
 
@@ -809,7 +841,7 @@ def item_search(request, pk):
         if not fields and not covers:
             continue
         label = ' · '.join(str(data[key]) for key
-                           in ('title', 'authors', 'artist', 'platform', 'year')
+                           in ('title', 'authors', 'artist', 'platform', 'publisher', 'year')
                            if data.get(key))
         results.append({'label': label, 'cover': data.get('cover_url') or '',
                         'fields': fields, 'covers': covers})
@@ -976,7 +1008,7 @@ def item_create(request, pk):
                    'save_and_new': True,
                    'other_collections': editable_collections(request.user).exclude(pk=collection.pk),
                    # A code from the scan page starts the auto-fill right away.
-                   'scanned_code': (request.GET.get('code') or '').strip()[:64],
+                   'scanned_code': (request.GET.get('code') or '').strip()[:300],
                    **_lookup_context(collection, form)})
 
 

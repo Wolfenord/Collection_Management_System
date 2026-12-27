@@ -80,6 +80,7 @@
         function showCover(key, coverUrl) {
             const el = form.querySelector('[name="' + key + '"]');
             if (!el) return;
+            if (el.files && el.files.length) return; // an own photo wins
             const host = el.closest('.mb-3') || el.parentNode;
             let prev = host.querySelector('.autofill-cover');
             if (!prev) {

@@ -38,6 +38,8 @@ Zugriff auf Sammlungen ist zusätzlich pro Benutzer autorisiert
   - Externe Datenbanksuche (Lookup/Suche): max. 30 Anfragen/Minute pro
     Benutzer — der Server lässt sich nicht als Anfrage-Kanone gegen
     DNB/Google/Open Library missbrauchen.
+    Liefert eine Suche zu wenig Passendes, fragt sie jede Quelle zusätzlich
+    mit höchstens 5 Varianten des Suchtexts (`text_match.py`).
   - Schwere Download-Endpunkte: DSGVO-Datenexport (JSON) und
     Sammlungs-Sicherung (ZIP) je max. 10/Stunde pro Benutzer.
   - Sicherheitsereignisse (Lockouts, Rate-Limit-Treffer, fehlgeschlagene
@@ -91,13 +93,17 @@ zusätzlich in die Rate-Limits der öffentlichen Endpunkte.
   außer Session/CSRF/Sprache (alle technisch notwendig, kein Cookie-Banner
   erforderlich).
 - Ausnahme, bewusst und nutzerinitiiert: Bei der externen Datenbanksuche
-  (Bücher: DNB/Google Books/Open Library; Musik: MusicBrainz; Filme: TMDb;
+  (Bücher: DNB/Google Books/Open Library/swisscovery; Musik: MusicBrainz; Filme: TMDb;
   Videospiele: RAWG; Brettspiele: Wikidata; generische EAN: UPCitemdb)
   stellt der **Server** die Anfrage — übermittelt wird nur Suchbegriff/Code,
   keine Nutzer-IP. Cover-Vorschaubilder lädt der Browser direkt vom Anbieter
   (per CSP auf die Cover-Hosts begrenzt). Gespeicherte Cover lädt der Server
   (Host-Whitelist gegen SSRF, **Redirects werden gegen dieselbe Whitelist
   geprüft**, Content-Type- und Größenlimit) und liefert sie selbst aus.
+- **Texterkennung im Browser** (`static/js/ocr.js`): Fotos von Titelseiten
+  liest Tesseract (WebAssembly, `static/vendor/tesseract/`) auf dem Gerät des
+  Nutzers, es wird kein Bild an den Server oder Dritte gesendet. Die CSP
+  erlaubt dafür `'wasm-unsafe-eval'` (nur WebAssembly, kein `eval()`).
 - **Preissuche = reine Link-Sammlung**: Der Server kontaktiert keine
   Kaufplattform und scrapt nichts. Erst der Klick des Nutzers öffnet die
   Plattform (`rel="noopener noreferrer nofollow"`, neuer Tab); die Links

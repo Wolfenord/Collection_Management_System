@@ -313,7 +313,9 @@ from django.utils.csp import CSP
 
 SECURE_CSP = {
     'default-src': [CSP.SELF],
-    'script-src': [CSP.SELF, CSP.NONCE],
+    # WASM: text recognition in the browser (static/js/ocr.js). Allows compiling
+    # WebAssembly only, not eval().
+    'script-src': [CSP.SELF, CSP.NONCE, CSP.WASM_UNSAFE_EVAL],
     'style-src': [CSP.SELF, CSP.UNSAFE_INLINE],  # style="" attrs + Bootstrap JS
     'img-src': [
         CSP.SELF, 'data:', 'blob:',  # blob: preview of a photo before upload
