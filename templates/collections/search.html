@@ -1,12 +1,14 @@
 {% extends 'base.html' %}
-{% load i18n %}
+{% load static i18n %}
 {% block title %}{% trans "Suche" %} · CMS{% endblock %}
 {% block content %}
 <h1 class="h3 mb-3">{% trans "Suche" %}</h1>
 
 <form method="get" class="d-flex gap-2 mb-4" action="{% url 'global_search' %}">
-    <input type="search" name="q" value="{{ query }}" class="form-control"
+    <input type="search" name="q" id="searchText" value="{{ query }}" class="form-control"
            placeholder="{% trans 'In allen Sammlungen suchen…' %}" aria-label="{% trans 'Suche' %}" {% if not query %}autofocus{% endif %}>
+    <button type="button" class="btn btn-outline-secondary" data-ocr="search" data-ocr-target="#searchText"
+            title="{% trans 'Titelseite fotografieren' %}" aria-label="{% trans 'Titelseite fotografieren' %}"><i class="bi bi-camera"></i></button>
     <button type="submit" class="btn btn-primary">{% trans "Suchen" %}</button>
 </form>
 
@@ -32,14 +34,37 @@
     </div></div>
     {% endif %}
 
-    {% if not collection_hits and not item_hits %}
+    {% if similar_hits %}
+    <div class="card mb-3"><div class="card-body">
+        <h2 class="h6 mb-1">{% trans "Ähnliche Treffer" %} ({{ similar_hits|length }})</h2>
+        <p class="text-muted small mb-1">{% trans "Auch bei alter Schreibweise, anderer Wortfolge oder Lesefehlern." %}</p>
+        {% include 'collections/_item_rows.html' with items=similar_hits %}
+    </div></div>
+    {% endif %}
+
+    {% if target and not item_hits and similar_hits %}
+    <a class="btn btn-outline-primary" href="{% url 'quick_add' %}?collection={{ target.pk }}&code={{ query|urlencode }}">
+        <i class="bi bi-plus-lg"></i> {% blocktrans with name=target.name %}Nicht dabei? In „{{ name }}“ anlegen{% endblocktrans %}
+    </a>
+    {% endif %}
+
+    {% if not collection_hits and not item_hits and not similar_hits %}
     <div class="empty-state">
         <i class="bi bi-search"></i>
         <h2 class="h5">{% blocktrans %}Keine Treffer für „{{ query }}“.{% endblocktrans %}</h2>
         <p>{% trans "Prüfe die Schreibweise oder suche nach einem kürzeren Wortteil." %}</p>
+        {% if target %}
+        <a class="btn btn-primary" href="{% url 'quick_add' %}?collection={{ target.pk }}&code={{ query|urlencode }}">
+            <i class="bi bi-plus-lg"></i> {% blocktrans with name=target.name %}In „{{ name }}“ anlegen{% endblocktrans %}
+        </a>
+        {% endif %}
     </div>
     {% endif %}
 {% else %}
     <p class="text-muted">{% trans "Gib einen Suchbegriff ein – durchsucht werden alle deine Sammlungen, deren Beschreibungen und alle Textfelder der Gegenstände." %}</p>
 {% endif %}
+{% include 'collections/_ocr_modal.html' %}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/ocr.js' %}"></script>
 {% endblock %}

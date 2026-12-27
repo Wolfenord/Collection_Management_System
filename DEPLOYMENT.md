@@ -166,7 +166,7 @@ Als Staff-Nutzer unter **Systemeinstellungen** (`/settings/`):
   (DSGVO/DDG-Pflichtangaben).
 - Optional **TMDb-API-Schlüssel** (themoviedb.org) und **RAWG-API-Schlüssel**
   (rawg.io) eintragen — schaltet die Film-/Serien- bzw. Videospielsuche der
-  automatischen Befüllung frei. Bücher (DNB, Google Books, Open Library),
+  automatischen Befüllung frei. Bücher (DNB, Google Books, Open Library, swisscovery),
   Musik (MusicBrainz), Brettspiele (Wikidata) und generische EAN-Produkte
   (UPCitemdb) funktionieren ohne Schlüssel.
 - Optional **Booklooker-API-Schlüssel** für Live-Angebote im Preisvergleich:

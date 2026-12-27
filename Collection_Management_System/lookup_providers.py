@@ -31,15 +31,18 @@ import json
 import logging
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Callable
 from xml.etree import ElementTree
 
 from django.utils.translation import gettext_lazy as _
+
+from .text_match import query_variants, similarity
 
 logger = logging.getLogger(__name__)
 
@@ -579,6 +582,75 @@ register(LookupProvider(
 
 
 # ---------------------------------------------------------------------------
+# Old books: swisscovery (union catalogue of ~500 Swiss libraries, no API key)
+# ---------------------------------------------------------------------------
+# The DNB only collects from 1913 on. Swiss libraries hold a large share of the
+# older German-language prints, and SLSP offers their records "for general use".
+
+_MARC = '{http://www.loc.gov/MARC21/slim}'
+
+
+def _parse_marc_record(record) -> dict:
+    def subfields(tag: str, codes: str) -> list[str]:
+        # '<<Der>> Prozess' and control characters mark what sorting ignores.
+        return [re.sub(r'<<|>>|[\x80-\x9f]', '', sub.text).strip(' /:;,=') for fd in record.iter(_MARC + 'datafield') if fd.get('tag') == tag
+                for sub in fd.iter(_MARC + 'subfield') if sub.get('code') in codes and sub.text]
+
+    title = '. '.join(subfields('245', 'ab')[:2])
+    people = subfields('100', 'a') or subfields('700', 'a')
+    publisher = (subfields('264', 'b') or subfields('260', 'b')
+                 or subfields('264', 'a') or subfields('260', 'a') or [''])[0]
+    year = _year_from(' '.join(subfields('264', 'c') or subfields('260', 'c')))
+    pages = [int(n) for n in re.findall(r'(\d+)(?=[^\d]{0,8}(?:S\.|Seiten|p\.|pages))',
+                                        ' '.join(subfields('300', 'a')))]
+    control = next((c.text or '' for c in record.iter(_MARC + 'controlfield') if c.get('tag') == '008'), '')
+    language = control[35:38] if len(control) >= 38 else ''
+    isbn = next((_digits(i.split(' ')[0]) for i in subfields('020', 'a')), None)
+    return _clean({
+        'title': title.strip(),
+        'authors': ', '.join(dict.fromkeys(_person_name(p) for p in people[:3])),
+        'publisher': publisher.strip('[]'),
+        'published': year,
+        'year': year,
+        'pages': pages[0] if pages else None,
+        'language': _LANGUAGE_NAMES.get(language),
+        'isbn': isbn,
+    })
+
+
+def _search_swisscovery(query: str) -> list[dict]:
+    words = re.findall(r'\w+', query, re.UNICODE)[:8]
+    if not words:
+        return []
+    body = _http_get_text('https://swisscovery.slsp.ch/view/sru/41SLSP_NETWORK?' + urllib.parse.urlencode({
+        'version': '1.2', 'operation': 'searchRetrieve', 'recordSchema': 'marcxml', 'maximumRecords': 8,
+        'query': ' and '.join(f'alma.all_for_ui={word}' for word in words),
+    }))
+    if not body:
+        return []
+    try:
+        root = ElementTree.fromstring(body)
+    except ElementTree.ParseError:
+        return []
+    results = [_parse_marc_record(record) for record in root.iter(_MARC + 'record')]
+    return [r for r in results if r.get('title')]
+
+
+register(LookupProvider(
+    key='swisscovery',
+    label=_('swisscovery (Alte Bücher · Titelsuche)'),
+    short='swisscovery',
+    description=_('Verbundkatalog der Schweizer Bibliotheken: findet auch Bücher, die vor 1913 '
+                  'erschienen sind und deshalb in der DNB fehlen.'),
+    fetch=None,
+    search=_search_swisscovery,
+    query_attribute='isbn',
+    kinds=('books',),
+    provides=('title', 'authors', 'publisher', 'published', 'year', 'pages', 'language', 'isbn'),
+))
+
+
+# ---------------------------------------------------------------------------
 # Music: MusicBrainz (open database, no API key; barcode lookup + free search)
 # ---------------------------------------------------------------------------
 
@@ -935,17 +1007,22 @@ register(LookupProvider(
 # ---------------------------------------------------------------------------
 # Which sources are queried, in which order (= data quality for German media).
 _KIND_CHAINS: dict[str, tuple[str, ...]] = {
-    'books': ('dnb', 'googlebooks', 'openlibrary'),
+    'books': ('dnb', 'googlebooks', 'openlibrary', 'swisscovery'),
     'movies': ('tmdb', 'upcitemdb'),
     'music': ('musicbrainz', 'upcitemdb'),
     'games': ('rawg', 'upcitemdb'),
     'boardgames': ('wikidata', 'upcitemdb'),
     # Mixed collections ask everything that is available.
-    '': ('dnb', 'googlebooks', 'openlibrary', 'musicbrainz', 'tmdb', 'rawg',
+    '': ('dnb', 'googlebooks', 'openlibrary', 'swisscovery', 'musicbrainz', 'tmdb', 'rawg',
          'wikidata', 'upcitemdb'),
 }
 
 _MAX_SEARCH_RESULTS = 10
+# Fewer fitting results than this: also search variants of the query. The
+# numbers are similarities of query and record (0…1).
+_ENOUGH_RESULTS = 3
+_FITTING = 0.65
+_RELATED = 0.4
 
 
 def chain_for(kind: str) -> list[LookupProvider]:
@@ -981,43 +1058,76 @@ def _search_chain(chain: list[LookupProvider], query: str) -> list[dict]:
     """Free-text search across every source of the chain — in parallel.
 
     Candidate lists are merged in chain order; duplicates (same ISBN/EAN, or
-    same title+creator when no code is present) are collapsed.
+    same title+creator+year when no code is present) are collapsed.
+
+    When the query as it stands finds hardly anything that resembles it (text
+    from a title page, old spelling, a typo), more tolerant variants of it are
+    searched as well and the most similar records come first.
     """
     searchers = [p for p in chain if p.search]
-    if not searchers:
+    variants = query_variants(query)
+    if not searchers or not variants:
         return []
+
+    def score(result: dict) -> float:
+        return similarity(query, str(result.get('title', '')), ' '.join(
+            str(result.get(key, '')) for key in ('authors', 'artist', 'publisher', 'year')))
+
     timeout = _http_timeout()  # resolve the runtime setting in THIS thread
 
-    def run(provider: LookupProvider) -> list[dict]:
+    def run(provider: LookupProvider, text: str) -> list[dict]:
         _thread_timeout.value = timeout
         try:
-            return provider.search(query)
+            return provider.search(text)
         except Exception:  # one broken source must not kill the whole search
             return []
         finally:
             # WSGI worker threads are reused — never leave a stale override.
             _thread_timeout.value = None
 
-    if len(searchers) == 1:
-        per_provider = [run(searchers[0])]
-    else:
-        with ThreadPoolExecutor(max_workers=len(searchers)) as pool:
-            per_provider = list(pool.map(run, searchers))
+    # {(variant, source): results} — variants are only sent to a source whose
+    # first answer came while there were still too few fitting results. Sources
+    # that are too slow for the overall time limit are left out.
+    answers: dict[tuple[int, int], list[dict]] = {}
+    deadline = time.monotonic() + timeout + 1
+    pool = ThreadPoolExecutor(max_workers=max(8, len(searchers)))
+    pending = {pool.submit(run, provider, variants[0]): (0, i) for i, provider in enumerate(searchers)}
+    while pending:
+        done, _open = wait(pending, timeout=max(0, deadline - time.monotonic()), return_when=FIRST_COMPLETED)
+        if not done:
+            break
+        finished = {pending.pop(future): future.result() for future in done}
+        answers.update(finished)
+        fitting = sum(score(r) >= _FITTING for r in _merge_results(answers.values()))
+        if fitting < _ENOUGH_RESULTS:
+            for number, source in finished:
+                if number == 0:
+                    pending.update({pool.submit(run, searchers[source], text): (n, source)
+                                    for n, text in enumerate(variants[1:], start=1)})
+    pool.shutdown(wait=False, cancel_futures=True)
 
+    found = _merge_results(answers[key] for key in sorted(answers))
+    if any(number for number, _source in answers):
+        found = sorted((r for r in found if score(r) >= _RELATED), key=score, reverse=True)
+    return found[:_MAX_SEARCH_RESULTS]
+
+
+def _merge_results(result_lists) -> list[dict]:
     merged: list[dict] = []
     seen: set = set()
-    for results in per_provider:
+    for results in result_lists:
         for result in results:
             code = _digits(str(result.get('isbn') or result.get('ean') or ''))
             fingerprint = code or (
                 str(result.get('title', '')).strip().lower(),
                 str(result.get('authors') or result.get('artist') or '').strip().lower(),
+                str(result.get('year') or ''),  # editions of an old book
             )
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)
             merged.append(result)
-    return merged[:_MAX_SEARCH_RESULTS]
+    return merged
 
 
 def provider_for(collection) -> LookupProvider:

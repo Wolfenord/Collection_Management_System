@@ -1,0 +1,58 @@
+{# "Text aus Foto": pick text from a photographed title page (static/js/ocr.js, [data-ocr] buttons). #}
+{% load static i18n %}
+<div class="modal fade" id="ocrModal" tabindex="-1" aria-labelledby="ocrTitle" aria-hidden="true"
+     data-lib="{% static 'vendor/tesseract/tesseract.min.js' %}"
+     data-worker="{% static 'vendor/tesseract/worker.min.js' %}"
+     data-core="{% static 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js' %}"
+     data-lang-path="{% get_static_prefix %}vendor/tesseract/lang">
+    <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="ocrTitle">{% trans "Text aus Foto" %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Schließen' %}"></button>
+            </div>
+            <div class="modal-body">
+                <div id="ocrStart" class="text-center py-4">
+                    <video id="ocrVideo" autoplay playsinline muted class="w-100 rounded bg-dark mb-3 d-none"></video>
+                    <p id="ocrIntro">{% trans "Fotografiere die Titelseite möglichst gerade und bei gutem Licht. Danach tippst du die Zeilen an, die du brauchst." %}</p>
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        <button type="button" class="btn btn-primary btn-lg" id="ocrCamera"><i class="bi bi-camera"></i> {% trans "Foto aufnehmen" %}</button>
+                        <button type="button" class="btn btn-outline-secondary btn-lg" id="ocrChoose"><i class="bi bi-image"></i> {% trans "Bild auswählen" %}</button>
+                    </div>
+                    <input type="file" accept="image/*" capture="environment" id="ocrCameraFile" class="d-none" tabindex="-1" aria-hidden="true">
+                    <input type="file" accept="image/*" id="ocrFile" class="d-none" tabindex="-1" aria-hidden="true">
+                    <p class="text-muted small mt-3 mb-0">{% trans "Liest auch Frakturschrift. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen." %}</p>
+                </div>
+                <div id="ocrWork" class="ocr-work d-none">
+                    <div class="ocr-picture">
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="ocrArea" aria-pressed="false"
+                                    title="{% trans 'Einen Rahmen um Text ziehen, der nicht oder falsch erkannt wurde' %}"><i class="bi bi-bounding-box"></i> {% trans "Bereich lesen" %}</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="ocrRotate"><i class="bi bi-arrow-clockwise"></i> {% trans "Drehen" %}</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="ocrAgain"><i class="bi bi-camera"></i> {% trans "Neues Foto" %}</button>
+                        </div>
+                        <div id="ocrStage" class="ocr-stage"><canvas id="ocrCanvas"></canvas><div id="ocrLines"></div><div id="ocrFrame" class="ocr-frame d-none"></div></div>
+                    </div>
+                    <div class="ocr-panel">
+                        <div id="ocrStatus" class="small mb-2" role="status"></div>
+                        <label class="form-label" for="ocrText">{% trans "Ausgewählter Text" %}</label>
+                        <textarea id="ocrText" class="form-control" rows="2" placeholder="{% trans 'Tippe Zeilen im Bild an. Du kannst den Text hier noch korrigieren.' %}"></textarea>
+                        <div id="ocrFields" class="d-none mt-3">
+                            <div class="form-label">{% trans "Übernehmen in" %}</div>
+                            <div id="ocrFieldButtons" class="d-flex flex-wrap gap-2"></div>
+                        </div>
+                        <div class="form-check mt-3 d-none" id="ocrKeepBox">
+                            <input type="checkbox" class="form-check-input" id="ocrKeep">
+                            <label class="form-check-label" for="ocrKeep">{% trans "Foto auch als Bild des Gegenstands speichern" %}</label>
+                        </div>
+                    </div>
+                </div>
+                <div id="ocrError" class="alert alert-warning small mt-2 mb-0 d-none" role="alert"></div>
+            </div>
+            <div class="modal-footer py-2 d-none" id="ocrFooter">
+                <button type="button" class="btn btn-outline-primary d-none" id="ocrDone">{% trans "Fertig" %}</button>
+                <button type="button" class="btn btn-primary" id="ocrSearch" disabled><i class="bi bi-search"></i> {% trans "Damit suchen" %}</button>
+            </div>
+        </div>
+    </div>
+</div>

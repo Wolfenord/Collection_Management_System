@@ -236,3 +236,45 @@ msgstr "— no default value —"
 
 msgid "Bei neuen Gegenständen angekreuzt"
 msgstr "Ticked for new items"
+
+#: static/js/ocr.js
+msgid "Text wird gelesen … (beim ersten Mal dauert es etwas länger)"
+msgstr "Reading text … (this takes a little longer the first time)"
+
+#: static/js/ocr.js
+msgid "Tippe die Zeilen an, die du brauchst."
+msgstr "Tap the lines you need."
+
+#: static/js/ocr.js
+msgid ""
+"Hier wurde kein Text erkannt. Ziehe mit „Bereich lesen“ einen Rahmen um den "
+"Text oder mache ein neues Foto."
+msgstr ""
+"No text was recognised here. Use “Read area” to draw a frame around the "
+"text, or take a new photo."
+
+#: static/js/ocr.js
+msgid ""
+"Die Texterkennung konnte nicht geladen werden. Prüfe die Verbindung oder "
+"verwende einen aktuellen Browser."
+msgstr ""
+"Text recognition could not be loaded. Check your connection or use an up-to-"
+"date browser."
+
+#: static/js/ocr.js
+msgid "Ziehe einen Rahmen um den Text."
+msgstr "Draw a frame around the text."
+
+#: static/js/ocr.js
+msgid ""
+"Dieses Bild kann der Browser nicht öffnen. Verwende bitte JPG oder PNG."
+msgstr "The browser cannot open this picture. Please use JPG or PNG."
+
+#: static/js/ocr.js
+msgid "Keine Kamera verfügbar. Du kannst stattdessen ein Bild auswählen."
+msgstr "No camera available. You can choose a picture instead."
+
+#: static/js/ocr.js
+#, python-format
+msgid "Für „%(field)s“ wird eine Zahl gebraucht."
+msgstr "“%(field)s” needs a number."

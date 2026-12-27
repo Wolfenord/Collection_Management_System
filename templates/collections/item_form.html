@@ -39,9 +39,16 @@
                                data-scan="ean" placeholder="{% trans 'Titel, Name oder ISBN/EAN …' %}">
                         <button type="button" class="btn btn-primary" id="autofillSearchBtn">{% trans "Suchen" %}</button>
                     </div>
+                    <button type="button" class="btn btn-outline-primary mt-2" data-ocr="form">
+                        <i class="bi bi-camera"></i> {% trans "Titelseite fotografieren" %}
+                    </button>
                     <div class="list-group mt-2" id="autofillSearchResults"></div>
                     <div class="form-text mt-1" id="autofillStatus"></div>
                 </div>
+                {% else %}
+                <button type="button" class="btn btn-outline-primary mb-3" data-ocr="form">
+                    <i class="bi bi-camera"></i> {% trans "Text aus Foto übernehmen" %}
+                </button>
                 {% endif %}
                 <div class="field-grid">{% include 'collections/_form_fields.html' %}</div>
                 {% for list_id, values in form.suggestions.items %}
@@ -79,6 +86,8 @@
     </div>
 </div>
 
+{% include 'collections/_ocr_modal.html' %}
+
 <!-- Camera photo capture modal for image/file fields -->
 <div class="modal fade" id="captureModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -108,4 +117,5 @@
 <script src="{% static 'js/scanner.js' %}"></script>
 <script src="{% static 'js/capture.js' %}"></script>
 <script src="{% static 'js/lookup.js' %}"></script>
+<script src="{% static 'js/ocr.js' %}"></script>
 {% endblock %}
