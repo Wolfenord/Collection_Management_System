@@ -18,7 +18,8 @@
     const LANGUAGES = ['frak2021', 'deu'];
     const MAX_SIDE = 2200;       // px; enough for small print, bearable on phones
     const PAGE = '3';            // Tesseract page segmentation: whole page
-    const BLOCK = '6';           //   … and one block of text (marked area)
+    const BLOCK = '6';           //   … and one block of text (marked area, clean sheet)
+    const LETTERS = [26, 48];    // px; heights of the letters on the clean sheets (ocr-page.js)
 
     const MARGIN = 40;           // white border around a marked area
     // Title pages put small words on a line of their own; picking the lines
@@ -41,60 +42,23 @@
             .replace(/[\s,;:=–—-]+$/, '').replace(/([^\W\d_]{4})\.$/, '$1');
     }
 
-    // Grey picture with an even, white background: every pixel is divided by
-    // the paper brightness around it, which removes shadows and yellowing.
-    function flatten(source) {
-        const w = source.width, h = source.height, STEP = 8;
-        const sw = Math.max(1, Math.ceil(w / STEP)), sh = Math.max(1, Math.ceil(h / STEP));
-        const small = document.createElement('canvas');
-        small.width = sw; small.height = sh;
-        const sctx = small.getContext('2d', { willReadFrequently: true });
-        sctx.drawImage(source, 0, 0, sw, sh);
-        const spx = sctx.getImageData(0, 0, sw, sh);
-        let paper = new Float32Array(sw * sh);
-        for (let i = 0; i < paper.length; i++) {
-            paper[i] = 0.3 * spx.data[4 * i] + 0.59 * spx.data[4 * i + 1] + 0.11 * spx.data[4 * i + 2];
-        }
-        function filter(src, radius, horizontal, brightest) {
-            const out = new Float32Array(src.length);
-            for (let y = 0; y < sh; y++) {
-                for (let x = 0; x < sw; x++) {
-                    let sum = 0, max = 0, n = 0;
-                    for (let d = -radius; d <= radius; d++) {
-                        const xx = horizontal ? x + d : x, yy = horizontal ? y : y + d;
-                        if (xx < 0 || yy < 0 || xx >= sw || yy >= sh) continue;
-                        const v = src[yy * sw + xx];
-                        sum += v; n++;
-                        if (v > max) max = v;
-                    }
-                    out[y * sw + x] = brightest ? max : sum / n;
-                }
-            }
-            return out;
-        }
-        [[4, true], [6, false], [6, false]].forEach(function (pass) {
-            paper = filter(filter(paper, pass[0], true, pass[1]), pass[0], false, pass[1]);
-        });
-        for (let i = 0; i < paper.length; i++) {
-            spx.data[4 * i] = spx.data[4 * i + 1] = spx.data[4 * i + 2] = paper[i];
-            spx.data[4 * i + 3] = 255;
-        }
-        sctx.putImageData(spx, 0, 0);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(small, 0, 0, w, h);
-        const light = ctx.getImageData(0, 0, w, h).data;
-        ctx.drawImage(source, 0, 0);
-        const px = ctx.getImageData(0, 0, w, h);
-        for (let i = 0; i < px.data.length; i += 4) {
-            const grey = 0.3 * px.data[i] + 0.59 * px.data[i + 1] + 0.11 * px.data[i + 2];
-            px.data[i] = px.data[i + 1] = px.data[i + 2] = 235 * grey / Math.max(12, light[i]);
+    // Grey values (one byte per pixel) <-> canvas
+    function greyOf(source) {
+        const px = source.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, source.width, source.height).data;
+        const grey = new Uint8Array(source.width * source.height);
+        for (let i = 0; i < grey.length; i++) grey[i] = 0.3 * px[4 * i] + 0.59 * px[4 * i + 1] + 0.11 * px[4 * i + 2];
+        return grey;
+    }
+    function canvasOf(grey, width, height) {
+        const result = document.createElement('canvas');
+        result.width = width; result.height = height;
+        const ctx = result.getContext('2d'), px = ctx.createImageData(width, height);
+        for (let i = 0; i < grey.length; i++) {
+            px.data[4 * i] = px.data[4 * i + 1] = px.data[4 * i + 2] = grey[i];
+            px.data[4 * i + 3] = 255;
         }
         ctx.putImageData(px, 0, 0);
-        return canvas;
+        return result;
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -117,6 +81,7 @@
         let mode = 'search', target = null;
         let lines = [];        // {text, box: {x0,y0,x1,y1}, on, el, usedFor}
         let prepared = null;   // flattened canvas the text is read from
+        let flat = null;       // … and its grey values
         let workerPromise = null, stream = null;
         let run = 0;           // outdated recognitions are ignored
         let taken = false;     // something was used: the photo may be kept
@@ -174,33 +139,72 @@
             return piece;
         }
 
-        function recognise(area) {
-            const current = ++run;
-            const dx = area ? area.left - MARGIN : 0, dy = area ? area.top - MARGIN : 0;
-            showError('');
-            setStatus(gettext('Text wird gelesen … (beim ersten Mal dauert es etwas länger)'), true);
-            return getWorker().then(function (worker) {
-                return worker.setParameters({ tessedit_pageseg_mode: area ? BLOCK : PAGE }).then(function () {
-                    return worker.recognize(area ? cutOut(area) : prepared, {}, { blocks: true, text: false });
-                });
+        function read(worker, picture, mode) {
+            return worker.setParameters({ tessedit_pageseg_mode: mode }).then(function () {
+                return worker.recognize(picture, {}, { blocks: true, text: false });
             }).then(function (result) {
-                if (current !== run) return;
                 const found = [];
                 (result.data.blocks || []).forEach(function (block) {
                     block.paragraphs.forEach(function (paragraph) {
                         paragraph.lines.forEach(function (line) {
-                            const text = clean(line.text);
-                            // Ornaments and stains come out as a few odd characters. In
-                            // a marked area there is text, however hard it is to read.
-                            const letters = (text.match(/[\p{L}\p{N}]/gu) || []).length;
-                            if (letters < 2 || letters < text.length * 0.5 || (!area && line.confidence < 20)) return;
-                            found.push({ text: text, on: Boolean(area), box: {
-                                x0: line.bbox.x0 + dx, x1: line.bbox.x1 + dx,
-                                y0: line.bbox.y0 + dy, y1: line.bbox.y1 + dy,
-                            } });
+                            const text = clean(line.text), box = line.bbox;
+                            if (text) found.push({ text: text, confidence: line.confidence, height: 0.8 * (box.y1 - box.y0), box: box });
                         });
                     });
                 });
+                return found;
+            });
+        }
+
+        // The whole page is read three times: twice from clean sheets with
+        // straight lines and letters of one size, once as it is.
+        function readPage(worker, isCurrent) {
+            const w = prepared.width, h = prepared.height;
+            const rows = window.CmsPage.findLines(flat, w, h), sheets = [], total = LETTERS.length + 1;
+            if (rows.length < 3) return read(worker, prepared, PAGE);
+            let steps = Promise.resolve();
+            LETTERS.forEach(function (letter, i) {
+                steps = steps.then(function () {
+                    if (!isCurrent()) return null;
+                    progress(i + 1, total);
+                    const sheet = window.CmsPage.compose(flat, w, h, rows, letter);
+                    return read(worker, canvasOf(sheet.data, sheet.width, sheet.height), BLOCK).then(function (found) {
+                        sheets.push({ rows: sheet.rows, found: found });
+                    });
+                });
+            });
+            return steps.then(function () {
+                if (!isCurrent()) return [];
+                progress(total, total);
+                return read(worker, prepared, PAGE);
+            }).then(function (page) { return window.CmsPage.fuse(rows, sheets, page); });
+        }
+        function progress(step, total) {
+            setStatus(interpolate(gettext('Text wird gelesen … (Schritt %(step)s von %(total)s)'), { step: step, total: total }, true), true);
+        }
+
+        function recognise(area) {
+            const current = ++run;
+            showError('');
+            setStatus(gettext('Text wird gelesen … (beim ersten Mal dauert es etwas länger)'), true);
+            return getWorker().then(function (worker) {
+                if (!area) return readPage(worker, function () { return current === run; });
+                return read(worker, cutOut(area), BLOCK).then(function (found) {
+                    found.forEach(function (f) {
+                        f.box = { x0: f.box.x0 + area.left - MARGIN, x1: f.box.x1 + area.left - MARGIN,
+                                  y0: f.box.y0 + area.top - MARGIN, y1: f.box.y1 + area.top - MARGIN };
+                    });
+                    return found;
+                });
+            }).then(function (result) {
+                if (current !== run) return;
+                const found = result.filter(function (line) {
+                    // Ornaments and stains come out as a few odd characters. In
+                    // a marked area there is text, however hard it is to read.
+                    const letters = (line.text.match(/[\p{L}\p{N}]/gu) || []).length;
+                    return letters >= 2 && letters >= line.text.length * 0.5 && (area || line.confidence >= 30);
+                });
+                found.forEach(function (line) { line.on = Boolean(area); });
                 if (area) {
                     lines = lines.filter(function (line) {
                         const x = (line.box.x0 + line.box.x1) / 2, y = (line.box.y0 + line.box.y1) / 2;
@@ -208,18 +212,163 @@
                             y < area.top || y > area.top + area.height;
                     });
                 }
-                lines = lines.concat(found).sort(function (a, b) { return a.box.y0 - b.box.y0; });
+                lines = lines.concat(found).sort(function (a, b) { return a.box.y0 + a.box.y1 - b.box.y0 - b.box.y1; });
                 drawLines();
                 updateText();
                 setStatus(found.length
                     ? gettext('Tippe die Zeilen an, die du brauchst.')
                     : gettext('Hier wurde kein Text erkannt. Ziehe mit „Bereich lesen“ einen Rahmen um den Text oder mache ein neues Foto.'));
+                if (found.length && titlePageUrl) evaluate(current);
             }).catch(function () {
                 if (current !== run) return;
                 setStatus('');
                 showError(gettext('Die Texterkennung konnte nicht geladen werden. Prüfe die Verbindung oder verwende einen aktuellen Browser.'));
             });
         }
+
+        // --- Title, author, publisher … found by the server (title_page.py) ----
+        const factsBox = $('ocrFacts'), factList = $('ocrFactList'), applyBtn = $('ocrApply');
+        let titlePageUrl = '', fieldsUrl = '';
+        let facts = {};        // attribute -> {fact, input, check, edited}
+
+        function post(url, data) {
+            const cookie = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+            const field = itemForm.querySelector('[name="csrfmiddlewaretoken"]');
+            return fetch(url, {
+                method: 'POST', credentials: 'same-origin', body: JSON.stringify(data),
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': cookie ? decodeURIComponent(cookie[1]) : field.value },
+            }).then(function (response) {
+                return response.json().then(function (answer) {
+                    if (!response.ok || !answer.ok) throw new Error(answer.error || '');
+                    return answer;
+                });
+            });
+        }
+        function formInput(key) {
+            const input = key && itemForm.elements.namedItem(key);
+            return input && input.tagName ? input : null;
+        }
+
+        // First what the page itself says, then compared with the catalogues.
+        function evaluate(current) {
+            const sent = lines.map(function (line) {
+                return { text: line.text, height: line.height, confidence: line.confidence };
+            });
+            post(titlePageUrl, { lines: sent }).then(function (answer) {
+                if (current !== run) return null;
+                showFacts(answer.suggestions);
+                if (!answer.suggestions.length) return null;
+                setStatus(gettext('Vergleiche mit Bibliothekskatalogen …'), true);
+                return post(titlePageUrl, { lines: sent, catalogue: true }).then(function (better) {
+                    if (current !== run) return;
+                    showFacts(better.suggestions);
+                    setStatus(gettext('Prüfe die erkannten Buchdaten und übernimm sie.'));
+                });
+            }).catch(function (error) {
+                if (current !== run) return;
+                setStatus(error.message || gettext('Der Vergleich mit den Bibliothekskatalogen hat nicht geklappt. Die Angaben stammen nur vom Foto.'));
+            });
+        }
+
+        function showFacts(suggestions) {
+            const before = facts;
+            facts = {};
+            factList.textContent = '';
+            lines.forEach(function (line) { line.usedFor = ''; });
+            suggestions.forEach(function (fact) {
+                const input = formInput(fact.field);
+                if (fact.field && !input) return;
+                const old = before[fact.attribute], filled = input ? input.value.trim() : '';
+                const row = document.createElement('div'), id = 'ocrFact-' + fact.attribute;
+                row.className = 'ocr-fact';
+                const check = document.createElement('input');
+                check.type = 'checkbox';
+                check.className = 'form-check-input';
+                check.checked = old && old.touched ? old.check.checked : Boolean(input) && !filled;
+                const label = document.createElement('label');
+                label.htmlFor = id;
+                label.textContent = fact.label;
+                check.setAttribute('aria-label', interpolate(gettext('„%(field)s“ übernehmen'), { field: fact.label }, true));
+                const value = document.createElement(fact.value.length > 40 ? 'textarea' : 'input');
+                value.className = 'form-control form-control-sm';
+                value.id = id;
+                value.value = old && old.edited ? old.input.value : fact.value;
+                const entry = { fact: fact, input: value, check: check, edited: Boolean(old && old.edited), touched: Boolean(old && old.touched) };
+                value.addEventListener('input', function () { entry.edited = entry.touched = check.checked = true; updateApply(); });
+                check.addEventListener('change', function () { entry.touched = true; updateApply(); });
+                row.append(check, label, value);
+
+                const notes = [];
+                if (fact.attribute === 'first_year') notes.push(gettext('Älteste Ausgabe in den Bibliothekskatalogen, bitte prüfen'));
+                else if (fact.source === 'catalogue' && fact.read) notes.push(interpolate(gettext('Laut Bibliothekskatalog, gelesen: „%(read)s“'), { read: fact.read }, true));
+                else if (fact.source === 'catalogue') notes.push(gettext('Laut Bibliothekskatalog'));
+                if (!input) notes.push(gettext('Noch kein Feld in dieser Sammlung, mit Häkchen wird es angelegt'));
+                else if (filled && filled !== fact.value) notes.push(interpolate(gettext('Ersetzt: „%(value)s“'), { value: filled }, true));
+                if (notes.length) {
+                    const note = document.createElement('div');
+                    note.className = 'form-text';
+                    note.textContent = notes.join('. ');
+                    row.appendChild(note);
+                }
+                factList.appendChild(row);
+                facts[fact.attribute] = entry;
+                fact.lines.forEach(function (i) { if (lines[i]) lines[i].usedFor = fact.label; });
+            });
+            lines.forEach(paint);
+            factsBox.classList.toggle('d-none', !factList.children.length);
+            updateApply();
+        }
+        // While something is ticked, the dialog ends with taking it over.
+        function updateApply() {
+            const chosen = Object.keys(facts).some(function (key) { return facts[key].check.checked; });
+            applyBtn.disabled = !chosen;
+            applyBtn.classList.toggle('d-none', !chosen);
+            $('ocrDone').classList.toggle('d-none', chosen || mode !== 'form');
+        }
+
+        // New fields: created on the server, then taken over from a fresh copy
+        // of this page, so that nothing already typed in is lost.
+        function createFields(chosen) {
+            const missing = chosen.filter(function (entry) { return !entry.fact.field; });
+            if (!missing.length) return Promise.resolve();
+            return post(fieldsUrl, { attributes: missing.map(function (e) { return e.fact.attribute; }) }).then(function (answer) {
+                missing.forEach(function (entry) { entry.fact.field = answer.fields[entry.fact.attribute] || ''; });
+                return fetch(window.location.href, { credentials: 'same-origin' });
+            }).then(function (response) { return response.text(); }).then(function (html) {
+                const fresh = new DOMParser().parseFromString(html, 'text/html');
+                const grid = itemForm.querySelector('.field-grid');
+                missing.forEach(function (entry) {
+                    if (formInput(entry.fact.field)) return;
+                    const source = fresh.querySelector('#itemForm .field-grid [name="' + CSS.escape(entry.fact.field) + '"]');
+                    const wrapper = source && source.closest('.field-grid > *');
+                    if (!wrapper) return;
+                    const before = wrapper.previousElementSibling && wrapper.previousElementSibling.querySelector('[name]');
+                    const place = before && formInput(before.name);
+                    if (place) place.closest('.field-grid > *').after(document.importNode(wrapper, true));
+                    else grid.appendChild(document.importNode(wrapper, true));
+                });
+            });
+        }
+        applyBtn.addEventListener('click', function () {
+            const chosen = Object.keys(facts).map(function (key) { return facts[key]; })
+                .filter(function (entry) { return entry.check.checked && entry.input.value.trim(); });
+            applyBtn.disabled = true;
+            createFields(chosen).then(function () {
+                let first = null;
+                chosen.forEach(function (entry) {
+                    const input = formInput(entry.fact.field);
+                    if (!input || !setValue(input, entry.input.value.trim())) return;
+                    first = first || input;
+                });
+                if (!first) { updateApply(); return; }
+                taken = true;
+                modalEl.addEventListener('hidden.bs.modal', function () { first.scrollIntoView({ block: 'center' }); }, { once: true });
+                modal.hide();
+            }).catch(function (error) {
+                updateApply();
+                showError(error.message || gettext('Die Felder konnten nicht angelegt werden.'));
+            });
+        });
 
         // --- Lines on the picture --------------------------------------------
         function drawLines() {
@@ -266,6 +415,8 @@
         function updateButtons() {
             const empty = !textBox.value.trim();
             searchBtn.disabled = empty;
+            // Next to "use selected" there is only room when it can be used.
+            searchBtn.classList.toggle('d-none', mode === 'form' && (empty || !autofillInput));
             $('ocrFieldButtons').querySelectorAll('button').forEach(function (btn) { btn.disabled = empty; });
         }
         textBox.addEventListener('input', updateButtons);
@@ -333,8 +484,11 @@
             ctx.drawImage(source, 0, 0, w, h);
             canvas.width = next.width; canvas.height = next.height;
             canvas.getContext('2d').drawImage(next, 0, 0);
-            prepared = flatten(canvas);
+            flat = window.CmsPage.flatten(greyOf(canvas), canvas.width, canvas.height);
+            prepared = canvasOf(flat, canvas.width, canvas.height);
             lines = [];
+            showFacts([]);
+            facts = {};
             drawLines();
             updateText();
             areaMode(false);
@@ -410,22 +564,33 @@
         // --- Using the text --------------------------------------------------
         const imageInput = itemForm && itemForm.querySelector('input[type="file"][data-capture="image"]');
 
-        function fillField(input, label, button) {
-            let value = textBox.value.trim();
+        // false: a number field and no number in the text
+        function setValue(input, value) {
             if (input.type === 'number') {
                 const number = value.match(/\b\d{4}\b/) || value.match(/\d+/);
-                if (!number) {
-                    setStatus(interpolate(gettext('Für „%(field)s“ wird eine Zahl gebraucht.'), { field: label }, true));
-                    return;
-                }
+                if (!number) return false;
                 value = number[0];
-            } else if (input.tagName === 'TEXTAREA') {
-                if (input.value.trim()) value = input.value.trim() + '\n' + value;
             } else if (input.maxLength > 0) {
                 value = value.slice(0, input.maxLength);
             }
             input.value = value;
             input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        }
+
+        function fillField(input, label, button) {
+            let value = textBox.value.trim();
+            if (input.tagName === 'TEXTAREA' && input.value.trim()) value = input.value.trim() + '\n' + value;
+            if (!setValue(input, value)) {
+                setStatus(interpolate(gettext('Für „%(field)s“ wird eine Zahl gebraucht.'), { field: label }, true));
+                return;
+            }
+            value = input.value;
+            // The choice made by hand counts, not the suggestion.
+            Object.keys(facts).forEach(function (key) {
+                if (facts[key].fact.field === input.name) { facts[key].check.checked = false; facts[key].touched = true; }
+            });
+            updateApply();
             lines.forEach(function (line) {
                 if (!line.on) return;
                 line.on = false;
@@ -492,11 +657,15 @@
         triggers.forEach(function (trigger) {
             trigger.addEventListener('click', function () {
                 mode = trigger.dataset.ocr;
+                titlePageUrl = trigger.dataset.titlePageUrl || '';
+                fieldsUrl = trigger.dataset.fieldsUrl || '';
                 target = trigger.dataset.ocrTarget ? document.querySelector(trigger.dataset.ocrTarget) : null;
                 taken = false;
                 $('ocrFields').classList.add('d-none');
                 if (mode === 'form') buildFieldButtons();
-                searchBtn.classList.toggle('d-none', mode === 'form' && !autofillInput);
+                updateButtons();
+                searchBtn.classList.toggle('btn-primary', mode === 'search');
+                searchBtn.classList.toggle('btn-outline-primary', mode !== 'search');
                 $('ocrDone').classList.toggle('d-none', mode !== 'form');
                 $('ocrKeepBox').classList.toggle('d-none', mode !== 'form' || !imageInput);
                 if (imageInput) {

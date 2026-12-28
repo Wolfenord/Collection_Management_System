@@ -39,14 +39,18 @@
                                data-scan="ean" placeholder="{% trans 'Titel, Name oder ISBN/EAN …' %}">
                         <button type="button" class="btn btn-primary" id="autofillSearchBtn">{% trans "Suchen" %}</button>
                     </div>
-                    <button type="button" class="btn btn-outline-primary mt-2" data-ocr="form">
+                    <button type="button" class="btn btn-outline-primary mt-2" data-ocr="form"
+                            data-title-page-url="{% url 'item_title_page' collection.pk %}"
+                            data-fields-url="{% url 'title_page_fields' collection.pk %}">
                         <i class="bi bi-camera"></i> {% trans "Titelseite fotografieren" %}
                     </button>
                     <div class="list-group mt-2" id="autofillSearchResults"></div>
                     <div class="form-text mt-1" id="autofillStatus"></div>
                 </div>
                 {% else %}
-                <button type="button" class="btn btn-outline-primary mb-3" data-ocr="form">
+                <button type="button" class="btn btn-outline-primary mb-3" data-ocr="form"
+                            data-title-page-url="{% url 'item_title_page' collection.pk %}"
+                            data-fields-url="{% url 'title_page_fields' collection.pk %}">
                     <i class="bi bi-camera"></i> {% trans "Text aus Foto übernehmen" %}
                 </button>
                 {% endif %}
@@ -86,7 +90,7 @@
     </div>
 </div>
 
-{% include 'collections/_ocr_modal.html' %}
+{% include 'collections/_ocr_modal.html' with title_page=True %}
 
 <!-- Camera photo capture modal for image/file fields -->
 <div class="modal fade" id="captureModal" tabindex="-1" aria-hidden="true">
@@ -117,5 +121,6 @@
 <script src="{% static 'js/scanner.js' %}"></script>
 <script src="{% static 'js/capture.js' %}"></script>
 <script src="{% static 'js/lookup.js' %}"></script>
+<script src="{% static 'js/ocr-page.js' %}"></script>
 <script src="{% static 'js/ocr.js' %}"></script>
 {% endblock %}

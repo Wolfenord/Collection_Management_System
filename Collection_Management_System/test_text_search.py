@@ -101,7 +101,7 @@ class TolerantDatabaseSearchTests(SimpleTestCase):
         self.assertIn('alma.all_for_ui%3DHandbuch+and+alma.all_for_ui%3DEschenburg', get.call_args.args[0])
         self.assertEqual(book, {
             'title': 'Das Handbuch der klassischen Literatur. enthaltend Archaeologie',
-            'authors': 'Johann Joachim Eschenburg', 'publisher': 'Nicolai', 'published': '1801',
+            'authors': 'Johann Joachim Eschenburg', 'publisher': 'Nicolai', 'place': 'Berlin', 'published': '1801',
             'year': '1801', 'pages': 574, 'language': 'Deutsch'})
 
     def test_swisscovery_failure_is_empty(self):

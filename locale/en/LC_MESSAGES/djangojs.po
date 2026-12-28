@@ -278,3 +278,51 @@ msgstr "No camera available. You can choose a picture instead."
 #, python-format
 msgid "Für „%(field)s“ wird eine Zahl gebraucht."
 msgstr "“%(field)s” needs a number."
+
+#: static/js/ocr.js
+#, python-format
+msgid "Text wird gelesen … (Schritt %(step)s von %(total)s)"
+msgstr "Reading text … (step %(step)s of %(total)s)"
+
+#: static/js/ocr.js
+msgid "Vergleiche mit Bibliothekskatalogen …"
+msgstr "Comparing with library catalogues …"
+
+#: static/js/ocr.js
+msgid "Prüfe die erkannten Buchdaten und übernimm sie."
+msgstr "Check the recognised book details and use them."
+
+#: static/js/ocr.js
+msgid "Der Vergleich mit den Bibliothekskatalogen hat nicht geklappt. Die Angaben stammen nur vom Foto."
+msgstr "Comparing with the library catalogues failed. The details come from the photo only."
+
+#: static/js/ocr.js
+#, python-format
+msgid "„%(field)s“ übernehmen"
+msgstr "Use “%(field)s”"
+
+#: static/js/ocr.js
+msgid "Älteste Ausgabe in den Bibliothekskatalogen, bitte prüfen"
+msgstr "Oldest edition in the library catalogues, please check"
+
+#: static/js/ocr.js
+#, python-format
+msgid "Laut Bibliothekskatalog, gelesen: „%(read)s“"
+msgstr "From the library catalogue, read as: “%(read)s”"
+
+#: static/js/ocr.js
+msgid "Laut Bibliothekskatalog"
+msgstr "From the library catalogue"
+
+#: static/js/ocr.js
+msgid "Noch kein Feld in dieser Sammlung, mit Häkchen wird es angelegt"
+msgstr "No field in this collection yet; ticking creates it"
+
+#: static/js/ocr.js
+#, python-format
+msgid "Ersetzt: „%(value)s“"
+msgstr "Replaces: “%(value)s”"
+
+#: static/js/ocr.js
+msgid "Die Felder konnten nicht angelegt werden."
+msgstr "The fields could not be created."

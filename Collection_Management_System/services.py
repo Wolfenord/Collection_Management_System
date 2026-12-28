@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from django.db import transaction
 from django.db.models import Q
+from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
 from .models import (GALLERY_KEY, Collection, CollectionShare, FieldDefinition, FieldType,
@@ -177,6 +179,41 @@ def create_preset(collection: Collection, preset: str) -> None:
     if collection.lookup_provider != kind:
         collection.lookup_provider = kind
         collection.save(update_fields=['lookup_provider', 'updated_at'])
+
+
+# Where create_lookup_fields puts a new field: behind the first of these.
+_FIELD_AFTER = {
+    'authors': ('title',), 'editor': ('authors', 'title'), 'publisher': ('editor', 'authors', 'title'),
+    'year': ('place', 'publisher', 'authors'), 'place': ('publisher', 'editor', 'authors'), 'first_year': ('year', 'place'),
+    'edition': ('first_year', 'year', 'publisher'), 'volume': ('subtitle', 'title'),
+}
+
+
+def create_lookup_fields(collection: Collection, attributes: list[str]) -> list[FieldDefinition]:
+    """Add one field per lookup attribute, next to the fields it belongs to."""
+    from .lookup_providers import ATTRIBUTE_LABELS
+    from .title_page import fields_for
+
+    fields = list(collection.fields.all())
+    created = []
+    for attribute in attributes:
+        label = str(ATTRIBUTE_LABELS[attribute])
+        taken = {fd.key for fd in fields}
+        base = slugify(label) or attribute
+        key = next(k for k in (base, *(f'{base}-{n}' for n in range(2, 1000))) if k not in taken)
+        field = FieldDefinition(
+            collection=collection, key=key, label=label, config={'lookup_attribute': attribute},
+            field_type=FieldType.YEAR if attribute in ('year', 'first_year') else FieldType.TEXT)
+        present = fields_for(fields)
+        neighbour = next((present[a] for a in _FIELD_AFTER.get(attribute, ()) if a in present), None)
+        fields.insert(fields.index(neighbour) + 1 if neighbour else len(fields), field)
+        created.append(field)
+    for order, field in enumerate(fields):
+        field.order = order
+    with transaction.atomic():
+        FieldDefinition.objects.bulk_create(created)
+        FieldDefinition.objects.bulk_update([fd for fd in fields if fd not in created], ['order'])
+    return created
 
 
 def collections_for_user(user):

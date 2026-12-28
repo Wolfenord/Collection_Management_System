@@ -54,12 +54,18 @@ logger = logging.getLogger(__name__)
 # provider-independent and the whole feature dynamic.
 ATTRIBUTES: list[tuple[str, str]] = [
     ('title', _('Titel')),
+    ('subtitle', _('Untertitel')),
     ('authors', _('Autor(en)')),
+    ('editor', _('Herausgeber')),
     ('director', _('Regie')),
     ('artist', _('Interpret / Künstler')),
     ('publisher', _('Verlag / Label')),
+    ('place', _('Erscheinungsort')),
     ('published', _('Erscheinungsdatum')),
     ('year', _('Erscheinungsjahr')),
+    ('first_year', _('Ersterscheinungsjahr')),
+    ('edition', _('Auflage')),
+    ('volume', _('Band')),
     ('pages', _('Seitenzahl')),
     ('runtime', _('Laufzeit / Spieldauer (Minuten)')),
     ('players', _('Spieleranzahl')),
@@ -453,8 +459,7 @@ def _parse_dnb_record(record, fallback_isbn: str = '') -> dict:
                or [_person_name(c) for c in creators])
     authors = list(dict.fromkeys(a for a in authors if a))
 
-    publisher = (texts('publisher') or [''])[0]
-    publisher = publisher.split(' : ')[-1].strip()
+    place, _colon, publisher = (texts('publisher') or [''])[0].rpartition(' : ')
 
     pages = None
     for fmt in texts('format'):
@@ -480,7 +485,8 @@ def _parse_dnb_record(record, fallback_isbn: str = '') -> dict:
     return _clean({
         'title': title,
         'authors': ', '.join(authors),
-        'publisher': publisher,
+        'publisher': publisher.strip(),
+        'place': place.strip(' []'),
         'published': date,
         'year': _year_from(date),
         'pages': pages,
@@ -576,7 +582,7 @@ register(LookupProvider(
     search=_search_dnb,
     query_attribute='isbn',
     kinds=('books',),
-    provides=('title', 'authors', 'publisher', 'published', 'year', 'pages', 'categories',
+    provides=('title', 'authors', 'publisher', 'place', 'published', 'year', 'pages', 'categories',
               'language', 'isbn', 'cover_url'),
 ))
 
@@ -596,10 +602,19 @@ def _parse_marc_record(record) -> dict:
         return [re.sub(r'<<|>>|[\x80-\x9f]', '', sub.text).strip(' /:;,=') for fd in record.iter(_MARC + 'datafield') if fd.get('tag') == tag
                 for sub in fd.iter(_MARC + 'subfield') if sub.get('code') in codes and sub.text]
 
+    def contributors(editors: bool) -> list[str]:
+        names = []
+        for fd in record.iter(_MARC + 'datafield'):
+            subs = [(sub.get('code'), sub.text or '') for sub in fd.iter(_MARC + 'subfield')]
+            role = ' '.join(text for code, text in subs if code in ('4', 'e')).lower()
+            if fd.get('tag') == '700' and editors == bool(re.search(r'\bedt\b|herausgeber|hrsg', role)):
+                names += [text.strip(' ,') for code, text in subs if code == 'a'][:1]
+        return names
+
     title = '. '.join(subfields('245', 'ab')[:2])
-    people = subfields('100', 'a') or subfields('700', 'a')
-    publisher = (subfields('264', 'b') or subfields('260', 'b')
-                 or subfields('264', 'a') or subfields('260', 'a') or [''])[0]
+    people = subfields('100', 'a') or contributors(editors=False)
+    publisher = (subfields('264', 'b') or subfields('260', 'b') or [''])[0]
+    place = (subfields('264', 'a') or subfields('260', 'a') or [''])[0]
     year = _year_from(' '.join(subfields('264', 'c') or subfields('260', 'c')))
     pages = [int(n) for n in re.findall(r'(\d+)(?=[^\d]{0,8}(?:S\.|Seiten|p\.|pages))',
                                         ' '.join(subfields('300', 'a')))]
@@ -609,22 +624,24 @@ def _parse_marc_record(record) -> dict:
     return _clean({
         'title': title.strip(),
         'authors': ', '.join(dict.fromkeys(_person_name(p) for p in people[:3])),
+        'editor': ', '.join(dict.fromkeys(_person_name(p) for p in contributors(editors=True)[:3])),
         'publisher': publisher.strip('[]'),
+        'place': re.sub(r'\s*\[.*', '', place.lstrip('[')).strip(' ]?'),
         'published': year,
         'year': year,
+        'edition': (subfields('250', 'a') or [''])[0].strip('[]'),
         'pages': pages[0] if pages else None,
         'language': _LANGUAGE_NAMES.get(language),
         'isbn': isbn,
+        # No attribute of its own: unmasks wrong years (see title_page.compare).
+        'author_born': _year_from((subfields('100', 'd') or [''])[0].split('-')[0]),
     })
 
 
-def _search_swisscovery(query: str) -> list[dict]:
-    words = re.findall(r'\w+', query, re.UNICODE)[:8]
-    if not words:
-        return []
+def _swisscovery_records(cql: str, maximum: int) -> list[dict]:
     body = _http_get_text('https://swisscovery.slsp.ch/view/sru/41SLSP_NETWORK?' + urllib.parse.urlencode({
-        'version': '1.2', 'operation': 'searchRetrieve', 'recordSchema': 'marcxml', 'maximumRecords': 8,
-        'query': ' and '.join(f'alma.all_for_ui={word}' for word in words),
+        'version': '1.2', 'operation': 'searchRetrieve', 'recordSchema': 'marcxml', 'maximumRecords': maximum,
+        'query': cql,
     }))
     if not body:
         return []
@@ -634,6 +651,26 @@ def _search_swisscovery(query: str) -> list[dict]:
         return []
     results = [_parse_marc_record(record) for record in root.iter(_MARC + 'record')]
     return [r for r in results if r.get('title')]
+
+
+def _search_swisscovery(query: str) -> list[dict]:
+    words = re.findall(r'\w+', query, re.UNICODE)[:8]
+    if not words:
+        return []
+    return _swisscovery_records(' and '.join(f'alma.all_for_ui={word}' for word in words), 8)
+
+
+def oldest_editions(title_words: list[str], author: str, year: str = '') -> list[dict]:
+    """The records of one author with these words in the title, oldest first.
+    The first of them tells when the work was first published."""
+    names = [w for w in re.findall(r'\w+(?!\w*\.)', author) if len(w) > 2]
+    if not names:
+        return []
+    terms = [f'alma.title={word}' for text in title_words for word in re.findall(r'\w+', text)]
+    terms += [f'alma.creator={word}' for word in names]
+    if year:
+        terms.append(f'alma.main_pub_date={year}')
+    return _swisscovery_records(' and '.join(terms) + ' sortBy alma.main_pub_date/sort.ascending', 25)
 
 
 register(LookupProvider(
@@ -646,7 +683,8 @@ register(LookupProvider(
     search=_search_swisscovery,
     query_attribute='isbn',
     kinds=('books',),
-    provides=('title', 'authors', 'publisher', 'published', 'year', 'pages', 'language', 'isbn'),
+    provides=('title', 'authors', 'editor', 'publisher', 'place', 'published', 'year', 'edition',
+              'pages', 'language', 'isbn'),
 ))
 
 
@@ -1110,6 +1148,40 @@ def _search_chain(chain: list[LookupProvider], query: str) -> list[dict]:
     if any(number for number, _source in answers):
         found = sorted((r for r in found if score(r) >= _RELATED), key=score, reverse=True)
     return found[:_MAX_SEARCH_RESULTS]
+
+
+def records_for_title_page(kind: str, title: str, title_words: list[str], author: str, surname: str,
+                           year: str = '') -> tuple[list[dict], list[dict]]:
+    """What the catalogues know about the book on a photographed title page:
+    ``(records like it, records of the same author, oldest first)``.
+
+    ``title_words`` are the most telling words of the title. They are searched
+    for in pairs, so that one misread word does not spoil the result; and if
+    the title is beyond recognition, author and year still find the book.
+    """
+    chain = chain_for(kind)
+    timeout = _http_timeout()
+    searches = []
+    if surname and any(p.key == 'swisscovery' for p in chain):
+        pairs = [title_words] if len(title_words) == 1 else [
+            [title_words[a], title_words[b]] for a, b in ((0, 1), (0, 2), (1, 2)) if b < len(title_words)]
+        searches = [(words, surname, '') for words in pairs] + [([], author, year)]
+
+    def oldest(search: tuple) -> list[dict]:
+        _thread_timeout.value = timeout
+        try:
+            return oldest_editions(*search)
+        except Exception:  # one broken source must not spoil the rest
+            return []
+        finally:
+            _thread_timeout.value = None
+
+    pool = ThreadPoolExecutor(max_workers=4)
+    futures = [pool.submit(oldest, search) for search in searches]
+    found = _search_chain(chain, f'{title} {surname}'.strip()) if title else []
+    done, _open = wait(futures, timeout=1 if found else timeout)
+    pool.shutdown(wait=False, cancel_futures=True)
+    return found, _merge_results(future.result() for future in futures if future in done)
 
 
 def _merge_results(result_lists) -> list[dict]:

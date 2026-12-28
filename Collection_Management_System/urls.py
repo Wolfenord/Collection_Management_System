@@ -65,6 +65,8 @@ urlpatterns = [
     # External-database auto-fill
     path('collections/<uuid:pk>/lookup/', views.item_lookup, name='item_lookup'),
     path('collections/<uuid:pk>/search/', views.item_search, name='item_search'),
+    path('collections/<uuid:pk>/title-page/', views.item_title_page, name='item_title_page'),
+    path('collections/<uuid:pk>/title-page/fields/', views.title_page_fields, name='title_page_fields'),
     path('collections/<uuid:pk>/find/', views.item_find, name='item_find'),
     path('collections/<uuid:pk>/loans/', views.collection_loans, name='collection_loans'),
     path('collections/<uuid:pk>/import/', views.collection_import, name='collection_import'),
