@@ -19,11 +19,11 @@ from difflib import SequenceMatcher
 # Letters of old prints and their modern form. The combining small "e" above a
 # vowel is the predecessor of the umlaut dots.
 _HISTORIC = str.maketrans({
-    'ſ': 's', 'ꝛ': 'r', 'ꝑ': 'p', '⸗': '-', '\u00ad': '-', '\u0364': '\u0308',
+    'ſ': 's', 'ꝛ': 'r', 'ꝑ': 'p', '⸗': '-', '\u00ad': '-', '\u200e': '', '\u200f': '', '\u0364': '\u0308',
     'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st',
 })
 # "Kir⸗ / che" at a line end; "Kirchen- und …" keeps its hyphen.
-_LINE_HYPHEN = re.compile(r'(\w)-[ \t]*\n[ \t]*(?!(?:und|oder|u)\b)([a-zäöüß])')
+_LINE_HYPHEN = re.compile(r'(\w)-[ \t]*\n[ \t]*(?!(?:und|oder|u)\b)(\w)')
 _WORD = re.compile(r'[^\W_]+')
 
 # Words that say nothing about a book – including the phrases of title pages.
@@ -32,7 +32,11 @@ _STOPWORDS = frozenset(
     'im in ins an am auf aus bei beim mit nach für über unter durch als wie auch nebst '
     'dr prof verf verfasser hrsg herausgegeben bearbeitet verlag druck band bd theil teil '
     'auflage aufl verbesserte vermehrte the a an of and or by for to with de la le les du et '
-    'der dritte erste erster zweite zweiter sr'.split())
+    'der dritte erste erster zweite zweiter sr '
+    'from his their which into upon being les des aux avec dans sur pour par une chez cum quae qui sive seu '
+    'для изъ или его при что подъ надъ отъ '
+    'του της των και τον την απο μετα περι εις προς '
+    'של על עם את'.split())
 
 # Spellings before the reforms of 1876/1901 -> today. Only patterns that are
 # safe inside other words; "th" stays in Goethe, Theologie, Mathematik, ….
@@ -47,16 +51,23 @@ _MODERN_SPELLING = [(re.compile(pattern, re.IGNORECASE), modern) for pattern, mo
 ]]
 
 
+_CYRILLIC = re.compile('[а-яё]', re.IGNORECASE)
+# Letters abolished by the Russian spelling reform of 1918
+_REFORMED = str.maketrans('ѣіѳѵѢІѲѴ', 'еифиЕИФИ')
+
+
 def clean_text(text: str) -> str:
     """Modern letters and single spaces; the spelling itself stays as it is."""
     text = unicodedata.normalize('NFC', (text or '').translate(_HISTORIC))
     text = ''.join(c for c in text if not unicodedata.combining(c))
-    text = _LINE_HYPHEN.sub(r'\1\2', text)
+    text = _LINE_HYPHEN.sub(lambda m: m.group(1) + m.group(2) if m.group(2).islower() else m.group(0), text)
     return ' '.join(text.split())
 
 
 def modernise(text: str) -> str:
-    """'Alterthümer der Cultur' -> 'Altertümer der Kultur'."""
+    """'Alterthümer der Cultur' -> 'Altertümer der Kultur', 'исторія' -> 'история'."""
+    if _CYRILLIC.search(text):
+        text = re.sub(r'(?<=\w)ъ\b', '', text.translate(_REFORMED), flags=re.IGNORECASE)
     def word(match):
         result = match.group(0)
         for pattern, modern in _MODERN_SPELLING:
@@ -106,9 +117,40 @@ _FOLDS = [(re.compile(pattern), replacement) for pattern, replacement in [
 ]]
 
 
+_LATIN_LETTERS = str.maketrans(dict(zip('абвгдеёжзийклмнопрстуфхцчшщыэюяѣіѳѵьъ', (
+    'a b v g d e e z z i i k l m n o p r s t u f ch z c s sc i e iu ia e i f i').split() + ['', ''])) | dict(zip(
+        'αβγδεζηθικλμνξοπρσςτυφχψω', 'a b g d e z e t i k l m n x o p r s s t y f ch ps o'.split())))
+
+
+def _latin_letters(word: str) -> str:
+    """'исторія' -> 'istoriia', 'ἱστορία' -> 'istoria'."""
+    if not any('\u0370' <= c <= '\u052f' or '\u1f00' <= c <= '\u1fff' for c in word):
+        return word
+    plain = ''.join(c for c in unicodedata.normalize('NFD', word) if not unicodedata.combining(c))
+    return plain.replace('ου', 'u').translate(_LATIN_LETTERS)
+
+
+def name_forms(surname: str) -> list[str]:
+    """A surname and what it may be in the nominative: Russian, Greek and Latin
+    title pages say "of N. N.": 'Пыпина' -> 'Пыпин', 'Cari' -> 'Carus'."""
+    forms = [surname]
+    for ending, nominatives in (
+            ('(?<=[оеиы]в)а|(?<=[иы]н)а|(?<=[бвгджзклмнпрстфхцчшщ])а', ['']), ('[оая]го', ['ий', 'ой', 'ый']), ('(?<=[лрн])я', ['ь', 'й']),
+            ('ου', ['οσ', 'ησ']), ('(?<=[a-z]{3}[^aeiou])i', ['us']), ('(?<=[a-z]{3})ii', ['ius'])):
+        match = re.search(rf'(?:{ending})$', surname.lower())
+        if match:
+            stem = surname[:match.start()]
+            forms += [stem + (e.upper() if surname.isupper() else e).replace('σ', 'ς') for e in nominatives]
+            break
+    return forms
+
+
 def fold(word: str) -> str:
-    """Key under which spelling variants of a word are the same."""
+    """Key under which spelling variants of a word are the same – also the
+    transcription of Cyrillic and Greek letters that catalogues use."""
     word = clean_text(word).lower()
+    if not word.isascii():
+        word = _latin_letters(word)
     for pattern, replacement in _FOLDS:
         word = pattern.sub(replacement, word)
     return ''.join(c for c in unicodedata.normalize('NFD', word) if not unicodedata.combining(c))
@@ -121,7 +163,8 @@ _GENERIC = frozenset(fold(w) for w in (
     'deutsche deutschen history handbook poems works collected complete stories '
     'karl friedrich wilhelm heinrich ludwig johann johannes georg august franz joseph josef '
     'hans otto paul peter christian gottlieb ernst eduard hermann anton adolf theodor '
-    'john william george james charles henry thomas robert').split())
+    'john william george james charles henry thomas robert '
+    'histoire œuvres oeuvres nouvelle opera omnia libri история истории сочинения полное собрание ιστορια βιβλιον ספר').split())
 
 
 def _folded_words(text: str) -> list[str]:

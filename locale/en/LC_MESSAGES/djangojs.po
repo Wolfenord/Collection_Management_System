@@ -326,3 +326,12 @@ msgstr "Replaces: “%(value)s”"
 #: static/js/ocr.js
 msgid "Die Felder konnten nicht angelegt werden."
 msgstr "The fields could not be created."
+
+#: static/js/ocr.js
+msgid "Sprache wird erkannt …"
+msgstr "Finding out the language …"
+
+#: static/js/ocr.js
+#, python-format
+msgid "Sprache automatisch: %(language)s"
+msgstr "Language: automatic (%(language)s)"

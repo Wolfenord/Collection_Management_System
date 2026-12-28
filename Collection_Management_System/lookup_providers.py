@@ -42,7 +42,7 @@ from xml.etree import ElementTree
 
 from django.utils.translation import gettext_lazy as _
 
-from .text_match import query_variants, similarity
+from .text_match import modernise, name_forms, query_variants, similarity
 
 logger = logging.getLogger(__name__)
 
@@ -398,7 +398,8 @@ def _search_google_books(query: str) -> list[dict]:
 _DC = '{http://purl.org/dc/elements/1.1/}'
 _XSI_TYPE = '{http://www.w3.org/2001/XMLSchema-instance}type'
 _LANGUAGE_NAMES = {'ger': 'Deutsch', 'eng': 'Englisch', 'fre': 'Französisch',
-                   'spa': 'Spanisch', 'ita': 'Italienisch'}
+                   'spa': 'Spanisch', 'ita': 'Italienisch', 'lat': 'Latein', 'rus': 'Russisch',
+                   'gre': 'Griechisch', 'grc': 'Altgriechisch', 'heb': 'Hebräisch', 'yid': 'Jiddisch'}
 
 
 _ROLE_WORDS = r'(Verfasser|Übersetzer|Erzähler|Herausgeber|Illustrator|Mitwirkende[rn]?|Sprecher)(In|in)?'
@@ -413,6 +414,7 @@ def _person_name(raw: str) -> str:
     name = re.sub(r'\[[^\]]*\]', '', raw)  # complete [role] groups
     name = re.sub(r'[\[\]]', '', name)  # stray brackets
     name = re.sub(r'\s+' + _ROLE_WORDS + r'\s*$', '', name)
+    name = re.sub(r'[\s,]*\b\d{4}-(?:\d{4})?(?!\d)', '', name)  # years of birth and death
     name = name.strip(' ,;')
     match = re.match(r'^([^,]+),\s*(.+)$', name)
     return f'{match.group(2)} {match.group(1)}'.strip() if match else name
@@ -594,9 +596,30 @@ register(LookupProvider(
 # older German-language prints, and SLSP offers their records "for general use".
 
 _MARC = '{http://www.loc.gov/MARC21/slim}'
+# Letters that catalogues transcribe: Greek, Cyrillic, Hebrew
+_OTHER_SCRIPT = re.compile('[\u0370-\u052f\u0590-\u05ff\u1f00-\u1fff]')
 
 
-def _parse_marc_record(record) -> dict:
+def _parse_marc_record(record, *, original: bool = False) -> dict:
+    """``original``: the names in Cyrillic, Greek or Hebrew letters instead of
+    their transcription, if the record has them (field 880)."""
+    if original:
+        written = {}
+        for fd in record.iter(_MARC + 'datafield'):
+            linked = next((sub.text or '' for sub in fd.iter(_MARC + 'subfield') if sub.get('code') == '6'), '')
+            if fd.get('tag') == '880' and re.match(r'\d{3}-', linked):
+                written.setdefault(linked[:3], []).append(fd)
+        transcribed = [fd for fd in record if fd.get('tag') in written]
+        # Some libraries link the other way round: the transcription in 880.
+        for tag, fields in written.items():
+            if not any(_OTHER_SCRIPT.search(''.join(fd.itertext())) for fd in fields):
+                continue
+            for fd in transcribed:
+                if fd.get('tag') == tag:
+                    record.remove(fd)
+            for fd in fields:
+                fd.set('tag', tag)
+
     def subfields(tag: str, codes: str) -> list[str]:
         # '<<Der>> Prozess' and control characters mark what sorting ignores.
         return [re.sub(r'<<|>>|[\x80-\x9f]', '', sub.text).strip(' /:;,=') for fd in record.iter(_MARC + 'datafield') if fd.get('tag') == tag
@@ -649,7 +672,8 @@ def _swisscovery_records(cql: str, maximum: int) -> list[dict]:
         root = ElementTree.fromstring(body)
     except ElementTree.ParseError:
         return []
-    results = [_parse_marc_record(record) for record in root.iter(_MARC + 'record')]
+    original = bool(_OTHER_SCRIPT.search(cql))
+    results = [_parse_marc_record(record, original=original) for record in root.iter(_MARC + 'record')]
     return [r for r in results if r.get('title')]
 
 
@@ -666,8 +690,12 @@ def oldest_editions(title_words: list[str], author: str, year: str = '') -> list
     names = [w for w in re.findall(r'\w+(?!\w*\.)', author) if len(w) > 2]
     if not names:
         return []
-    terms = [f'alma.title={word}' for text in title_words for word in re.findall(r'\w+', text)]
-    terms += [f'alma.creator={word}' for word in names]
+    terms = [f'alma.title={word}' for text in title_words for word in re.findall(r'\w+', modernise(text))]
+    if _OTHER_SCRIPT.search(author):        # "Михаила Максимовича": of Michail Maksimovič
+        names = names[-1:]
+    for word in names:
+        forms = [f'alma.creator={form}' for form in name_forms(word)]
+        terms.append(forms[0] if len(forms) == 1 else f"({' or '.join(forms)})")
     if year:
         terms.append(f'alma.main_pub_date={year}')
     return _swisscovery_records(' and '.join(terms) + ' sortBy alma.main_pub_date/sort.ascending', 25)

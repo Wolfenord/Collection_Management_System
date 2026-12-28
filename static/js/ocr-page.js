@@ -400,7 +400,9 @@
     // found and page: [{text, confidence, box: {x0,y0,x1,y1}}]
     function fuse(lines, sheets, page) {
         function joined(parts) {
-            parts.sort(function (a, b) { return a.box.x0 - b.box.x0; });
+            // Hebrew is written from right to left.
+            const back = parts.some(function (p) { return /^[^\p{L}]*\p{Script=Hebrew}/u.test(p.text); }) ? -1 : 1;
+            parts.sort(function (a, b) { return back * (a.box.x0 - b.box.x0); });
             const length = parts.reduce(function (sum, p) { return sum + p.text.length; }, 0);
             return {
                 text: parts.map(function (p) { return p.text; }).join(' '),

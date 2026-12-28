@@ -8,14 +8,13 @@
 //                                               search the external databases
 //
 // The recognition (Tesseract, static/vendor/tesseract/) runs in this browser;
-// it is only loaded when the dialog is opened. "frak2021" reads old prints in
-// Fraktur and Antiqua, "deu" modern type; together they cover both.
+// it is only loaded when the dialog is opened. The language is found out from a
+// first reading (ocr-language.js) or chosen in the dialog.
 (function () {
     const gettext = window.gettext || function (s) { return s; };
     const interpolate = window.interpolate || function (fmt, obj) {
         return fmt.replace(/%\((\w+)\)s/g, function (m, k) { return String(obj[k]); });
     };
-    const LANGUAGES = ['frak2021', 'deu'];
     const MAX_SIDE = 2200;       // px; enough for small print, bearable on phones
     const PAGE = '3';            // Tesseract page segmentation: whole page
     const BLOCK = '6';           //   … and one block of text (marked area, clean sheet)
@@ -24,11 +23,11 @@
     const MARGIN = 40;           // white border around a marked area
     // Title pages put small words on a line of their own; picking the lines
     // around them picks them as well.
-    const SMALL_WORDS = /^(der|die|das|des|dem|den|und|oder|in|im|mit|zu|zur|zum|für|the|of|and|de|la|et)$/i;
+    const SMALL_WORDS = /^(der|die|das|des|dem|den|und|oder|in|im|mit|zu|zur|zum|für|the|of|and|to|with|by|de|du|des|la|le|les|et|par|en|ex|ab|ad|и|въ?|о|объ?|съ?|къ?|του|της|των|και|περι|על|של|עם)$/iu;
 
     // Letters of old prints -> modern ones (same rules as text_match.py).
     function clean(text) {
-        return text.replace(/ſ/g, 's').replace(/ꝛ/g, 'r').replace(/⸗/g, '-')
+        return text.replace(/ſ/g, 's').replace(/ꝛ/g, 'r').replace(/⸗/g, '-').replace(/[\u200e\u200f]/g, '')
             .replace(/\u0364/g, '\u0308').normalize('NFC').replace(/[\u0300-\u036f]/g, '')
             .replace(/[ \t]+/g, ' ').trim();
     }
@@ -36,10 +35,10 @@
     // Lines -> one text; a word divided at the line end is joined again.
     function joinLines(lines) {
         return lines.join('\n')
-            .replace(/([^\W\d_]|[äöüß])-\n(?!(?:und|oder|u)\b)(?=[a-zäöüß])/g, '$1')
+            .replace(/(\p{L})-\n(?!(?:und|oder|u)(?!\p{L}))(?=\p{Ll})/gu, '$1')
             .replace(/\s*\n\s*/g, ' ')
             .replace(/^[^\p{L}\p{N}„“"»(]+/u, '')
-            .replace(/[\s,;:=–—-]+$/, '').replace(/([^\W\d_]{4})\.$/, '$1');
+            .replace(/[\s,;:=–—-]+$/, '').replace(/(\p{L}{4})\.$/u, '$1');
     }
 
     // Grey values (one byte per pixel) <-> canvas
@@ -75,14 +74,15 @@
         const canvas = $('ocrCanvas'), stage = $('ocrStage'), linesBox = $('ocrLines'), frame = $('ocrFrame');
         const textBox = $('ocrText'), statusBox = $('ocrStatus'), errorBox = $('ocrError');
         const searchBtn = $('ocrSearch'), video = $('ocrVideo'), areaBtn = $('ocrArea');
-        const itemForm = $('itemForm');
+        const itemForm = $('itemForm'), languageBox = $('ocrLanguage');
         const autofillInput = $('autofillSearchInput');
 
         let mode = 'search', target = null;
         let lines = [];        // {text, box: {x0,y0,x1,y1}, on, el, usedFor}
         let prepared = null;   // flattened canvas the text is read from
         let flat = null;       // … and its grey values
-        let workerPromise = null, stream = null;
+        let worker = null, stream = null;  // {models, ready: Promise}
+        let detected = '';     // language found out for this photo
         let run = 0;           // outdated recognitions are ignored
         let taken = false;     // something was used: the photo may be kept
 
@@ -106,24 +106,29 @@
                 document.head.appendChild(script);
             });
         }
-        function getWorker() {
-            if (!workerPromise) {
-                const absolute = function (path) { return new URL(path, window.location.href).href; };
-                workerPromise = loadLibrary().then(function () {
-                    return window.Tesseract.createWorker(LANGUAGES, 1, {
-                        workerPath: absolute(modalEl.dataset.worker),
-                        corePath: absolute(modalEl.dataset.core),
-                        langPath: absolute(modalEl.dataset.langPath),
-                        workerBlobURL: false,
-                        gzip: false,
-                        cacheMethod: 'none',  // the service worker already caches /static/
-                        errorHandler: function () { /* reported by the rejected promise */ },
-                    });
+        // One worker at a time: each needs a lot of memory on a phone.
+        function getWorker(models) {
+            const key = models.join('+');
+            if (worker && worker.models === key) return worker.ready;
+            const old = worker, absolute = function (path) { return new URL(path, window.location.href).href; };
+            const gone = old ? old.ready.then(function (w) { return w.terminate(); }).catch(function () {}) : Promise.resolve();
+            const next = { models: key };
+            next.ready = gone.then(loadLibrary).then(function () {
+                return window.Tesseract.createWorker(models, 1, {
+                    workerPath: absolute(modalEl.dataset.worker),
+                    corePath: absolute(modalEl.dataset.core),
+                    langPath: absolute(modalEl.dataset.langPath),
+                    workerBlobURL: false,
+                    gzip: false,
+                    cacheMethod: 'none',  // the service worker already caches /static/
+                    errorHandler: function () { /* reported by the rejected promise */ },
                 });
-                workerPromise.catch(function () { workerPromise = null; });  // retry next time
-            }
-            return workerPromise;
+            });
+            next.ready.catch(function () { if (worker === next) worker = null; });  // retry next time
+            worker = next;
+            return next.ready;
         }
+        const chosenLanguage = function () { return languageBox.value || detected; };
 
         // A marked area is cut out and gets a border: letters touching the
         // edge of the picture are read badly.
@@ -139,15 +144,17 @@
             return piece;
         }
 
-        function read(worker, picture, mode) {
-            return worker.setParameters({ tessedit_pageseg_mode: mode }).then(function () {
-                return worker.recognize(picture, {}, { blocks: true, text: false });
+        function read(models, picture, mode) {
+            return getWorker(models).then(function (tesseract) {
+                return tesseract.setParameters({ tessedit_pageseg_mode: mode }).then(function () {
+                    return tesseract.recognize(picture, {}, { blocks: true, text: false });
+                });
             }).then(function (result) {
                 const found = [];
                 (result.data.blocks || []).forEach(function (block) {
                     block.paragraphs.forEach(function (paragraph) {
                         paragraph.lines.forEach(function (line) {
-                            const text = clean(line.text), box = line.bbox;
+                            const text = window.CmsLanguage.repair(clean(line.text)), box = line.bbox;
                             if (text) found.push({ text: text, confidence: line.confidence, height: 0.8 * (box.y1 - box.y0), box: box });
                         });
                     });
@@ -157,27 +164,63 @@
         }
 
         // The whole page is read three times: twice from clean sheets with
-        // straight lines and letters of one size, once as it is.
-        function readPage(worker, isCurrent) {
+        // straight lines and letters of one size, once as it is. The first
+        // sheet also tells the language, unless it was chosen.
+        async function readPage(isCurrent) {
+            const Language = window.CmsLanguage, German = Language.SETS.de.models;
             const w = prepared.width, h = prepared.height;
-            const rows = window.CmsPage.findLines(flat, w, h), sheets = [], total = LETTERS.length + 1;
-            if (rows.length < 3) return read(worker, prepared, PAGE);
-            let steps = Promise.resolve();
-            LETTERS.forEach(function (letter, i) {
-                steps = steps.then(function () {
-                    if (!isCurrent()) return null;
-                    progress(i + 1, total);
-                    const sheet = window.CmsPage.compose(flat, w, h, rows, letter);
-                    return read(worker, canvasOf(sheet.data, sheet.width, sheet.height), BLOCK).then(function (found) {
-                        sheets.push({ rows: sheet.rows, found: found });
-                    });
-                });
-            });
-            return steps.then(function () {
+            const rows = window.CmsPage.findLines(flat, w, h), few = rows.length < 3;
+            const sheets = few ? [] : LETTERS.map(function (letter) { return window.CmsPage.compose(flat, w, h, rows, letter); });
+            const pictures = sheets.map(function (sheet) { return canvasOf(sheet.data, sheet.width, sheet.height); });
+            const readFirst = function (models) { return few ? read(models, prepared, PAGE) : read(models, pictures[0], BLOCK); };
+            let step = 0, first = null;
+            const next = function () { step++; progress(step, Math.max(step, few ? 1 : LETTERS.length + 1)); };
+
+            if (!languageBox.value) {
+                next();
+                first = await readFirst(German);
+                const guess = Language.guess(first);
+                detected = guess.language;
+                if (!guess.sure && first.length) {
+                    const probes = {};
+                    for (const language of Object.keys(Language.PROBES)) {
+                        if (!isCurrent()) return [];
+                        setStatus(gettext('Sprache wird erkannt …'), true);
+                        probes[language] = await readFirst(Language.PROBES[language]);
+                    }
+                    detected = Language.script(first, probes) || detected;
+                }
                 if (!isCurrent()) return [];
-                progress(total, total);
-                return read(worker, prepared, PAGE);
-            }).then(function (page) { return window.CmsPage.fuse(rows, sheets, page); });
+                showLanguage();
+            }
+            const set = Language.SETS[chosenLanguage()];
+            if (first && set !== Language.SETS.de) { first = null; step = 0; }
+            const passes = [{ models: set.models, behind: 0 }];
+            if (set.extra && !few) passes.push({ models: set.extra, behind: set.behind });
+            if (few) return first || readFirst(set.models);
+
+            const readings = [];
+            let page = [];
+            for (const pass of passes) {
+                for (let i = 0; i < pictures.length; i++) {
+                    if (!isCurrent()) return [];
+                    let found = pass.behind || i ? null : first;
+                    if (!found) { next(); found = await read(pass.models, pictures[i], BLOCK); }
+                    found.forEach(function (line) { line.confidence -= pass.behind; });
+                    readings.push({ rows: sheets[i].rows, found: found });
+                }
+                if (pass.behind) continue;
+                if (!isCurrent()) return [];
+                next();
+                page = await read(pass.models, prepared, PAGE);
+            }
+            return window.CmsPage.fuse(rows, readings, page);
+        }
+        function showLanguage() {
+            const option = detected && Array.from(languageBox.options).find(function (o) { return o.value === detected; });
+            languageBox.options[0].textContent = option
+                ? interpolate(gettext('Sprache automatisch: %(language)s'), { language: option.textContent }, true)
+                : languageBox.options[0].dataset.label;
         }
         function progress(step, total) {
             setStatus(interpolate(gettext('Text wird gelesen … (Schritt %(step)s von %(total)s)'), { step: step, total: total }, true), true);
@@ -187,9 +230,9 @@
             const current = ++run;
             showError('');
             setStatus(gettext('Text wird gelesen … (beim ersten Mal dauert es etwas länger)'), true);
-            return getWorker().then(function (worker) {
-                if (!area) return readPage(worker, function () { return current === run; });
-                return read(worker, cutOut(area), BLOCK).then(function (found) {
+            return Promise.resolve().then(function () {
+                if (!area) return readPage(function () { return current === run; });
+                return read(window.CmsLanguage.SETS[chosenLanguage() || 'de'].models, cutOut(area), BLOCK).then(function (found) {
                     found.forEach(function (f) {
                         f.box = { x0: f.box.x0 + area.left - MARGIN, x1: f.box.x1 + area.left - MARGIN,
                                   y0: f.box.y0 + area.top - MARGIN, y1: f.box.y1 + area.top - MARGIN };
@@ -292,6 +335,7 @@
                 const value = document.createElement(fact.value.length > 40 ? 'textarea' : 'input');
                 value.className = 'form-control form-control-sm';
                 value.id = id;
+                value.dir = 'auto';
                 value.value = old && old.edited ? old.input.value : fact.value;
                 const entry = { fact: fact, input: value, check: check, edited: Boolean(old && old.edited), touched: Boolean(old && old.touched) };
                 value.addEventListener('input', function () { entry.edited = entry.touched = check.checked = true; updateApply(); });
@@ -491,6 +535,8 @@
             facts = {};
             drawLines();
             updateText();
+            detected = '';
+            showLanguage();
             areaMode(false);
             stopCamera();
             $('ocrStart').classList.add('d-none');
@@ -560,6 +606,17 @@
         $('ocrFile').addEventListener('change', function () { useFile(this); });
         $('ocrAgain').addEventListener('click', restart);
         $('ocrRotate').addEventListener('click', function () { show(canvas, canvas.width, canvas.height, true); });
+
+        // Another language: read the whole page again.
+        languageBox.addEventListener('change', function () {
+            lines = [];
+            showFacts([]);
+            facts = {};
+            drawLines();
+            updateText();
+            areaMode(false);
+            recognise();
+        });
 
         // --- Using the text --------------------------------------------------
         const imageInput = itemForm && itemForm.querySelector('input[type="file"][data-capture="image"]');
@@ -674,7 +731,7 @@
                     $('ocrKeep').checked = !imageInput.files.length && !stored;
                 }
                 modal.show();
-                getWorker().catch(function () { /* shown when a photo is read */ });
+                getWorker(window.CmsLanguage.SETS[languageBox.value || 'de'].models).catch(function () { /* shown when a photo is read */ });
             });
         });
         modalEl.addEventListener('hidden.bs.modal', function () {
