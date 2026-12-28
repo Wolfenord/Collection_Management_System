@@ -23,7 +23,7 @@ from django.utils.text import slugify
 from django.utils.translation import gettext as _
 
 from . import (codes, export, imports, labels, lookup_providers, price_search, restore,
-               services, statistics)
+               services, statistics, title_page)
 from .dynamic_forms import DynamicItemForm
 from .filters import ItemFilterForm
 from .forms import CollectionForm, FieldDefinitionForm, ItemTypeForm, ShareForm, SiteSettingsForm
@@ -31,8 +31,9 @@ from .models import (GALLERY_KEY, Collection, CollectionShare, FieldDefinition, 
                      Item, ItemAsset, ItemType, Loan, Notification, SavedView, title_key)
 from .rendering import LOCATION_KEYS, item_row, item_summary
 from .runtime_settings import get_setting, get_setting_for
-from .services import attach_covers, collections_for_user, create_default_fields, editable_collections
-from .text_match import clean_text, rank_similar
+from .services import (attach_covers, collections_for_user, create_default_fields, create_lookup_fields,
+                       editable_collections)
+from .text_match import clean_text, rank_similar, telling_words
 
 # Field types that can't be edited inline in the items table (they need the full
 # form: file pickers, multi-select). Everything else is a single-value input.
@@ -846,6 +847,74 @@ def item_search(request, pk):
         results.append({'label': label, 'cover': data.get('cover_url') or '',
                         'fields': fields, 'covers': covers})
     return JsonResponse({'ok': True, 'provider': provider.label, 'results': results})
+
+
+@login_required
+@require_POST
+def item_title_page(request, pk):
+    """AJAX: which of the lines recognised on a photographed title page are
+    title, author, editor, publisher, …? (see title_page.py)
+
+    Body: ``{"lines": [{"text", "height", "confidence"}], "catalogue": bool}``.
+    Without ``catalogue`` only the rules are applied, which takes no time;
+    with it the result is compared with the library catalogues as well.
+    """
+    collection = _get_collection_for(request.user, pk, need_edit=True)
+    try:
+        body = json.loads(request.body)
+        lines = [line for line in body['lines'] if isinstance(line, dict)][:title_page.MAX_LINES]
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'ok': False, 'error': _('Ungültige Anfrage.')}, status=400)
+
+    facts = title_page.analyse(lines)
+    catalogue = bool(body.get('catalogue')) and collection.lookup_provider in ('', 'books')
+    if catalogue and 'title' in facts:
+        if not _lookup_allowed(request):
+            return _lookup_throttled()
+        title = facts['title']['value']
+        person = facts.get('authors', facts.get('editor', {})).get('value', '')
+        logger.info('Title page lookup title=%r person=%r by %s', title, person, _who(request))
+        records, oldest = lookup_providers.records_for_title_page(
+            collection.lookup_provider, title, telling_words(title), person, title_page.surname_of(person),
+            facts.get('year', {}).get('value', ''))
+        facts = title_page.compare(facts, ' '.join(str(line.get('text') or '') for line in lines), records, oldest)
+
+    targets = title_page.fields_for(collection.fields.all())
+    suggestions = []
+    for attribute in title_page.SHOWN:
+        fact = facts.get(attribute)
+        if not fact or not (attribute in targets or attribute in title_page.CREATABLE):
+            continue
+        target = targets.get(attribute)
+        suggestions.append({
+            'attribute': attribute,
+            'label': target.label if target else str(lookup_providers.ATTRIBUTE_LABELS[attribute]),
+            'field': target.key if target else '',
+            'value': fact['value'], 'lines': fact['lines'],
+            'source': fact.get('source', 'page'), 'read': fact.get('read', ''),
+        })
+    return JsonResponse({'ok': True, 'suggestions': suggestions})
+
+
+@login_required
+@require_POST
+def title_page_fields(request, pk):
+    """AJAX: add the fields for old books (editor, place, first year, …) that
+    the collection does not have yet. Body: ``{"attributes": ["editor", …]}``."""
+    collection = _get_collection_for(request.user, pk, need_edit=True)
+    try:
+        wanted = json.loads(request.body)['attributes']
+        wanted = [a for a in title_page.CREATABLE if a in wanted]
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'ok': False, 'error': _('Ungültige Anfrage.')}, status=400)
+    present = title_page.fields_for(collection.fields.all())
+    created = create_lookup_fields(collection, [a for a in wanted if a not in present])
+    if created:
+        logger.info('Title page fields %s created in collection %s by %s',
+                    ', '.join(fd.key for fd in created), collection.pk, _who(request))
+    fields = {**{a: present[a] for a in wanted if a in present},
+              **{fd.config['lookup_attribute']: fd for fd in created}}
+    return JsonResponse({'ok': True, 'fields': {a: fd.key for a, fd in fields.items()}})
 
 
 def _find_duplicate(collection, provider, query, exclude=None):

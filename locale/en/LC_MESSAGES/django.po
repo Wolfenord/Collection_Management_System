@@ -4247,3 +4247,63 @@ msgid ""
 msgstr ""
 "Union catalogue of the Swiss libraries: also finds books published before "
 "1913, which the DNB does not hold."
+
+#: templates/collections/_ocr_modal.html
+msgid "Erkannte Buchdaten"
+msgstr "Recognised book details"
+
+#: templates/collections/_ocr_modal.html
+msgid "Ausgewählte übernehmen"
+msgstr "Use selected"
+
+#: templates/collections/_ocr_modal.html
+msgid "Stimmt etwas nicht? Verbessere es hier oder tippe Zeilen im Bild an und wähle darunter das Feld."
+msgstr "Something wrong? Correct it here, or tap lines in the picture and choose the field below."
+
+#: templates/collections/_ocr_modal.html
+msgid "Titel, Autor und Jahr werden danach mit Bibliothekskatalogen verglichen."
+msgstr "Title, author and year are then compared with library catalogues."
+
+#: Collection_Management_System/lookup_providers.py
+msgid "Untertitel"
+msgstr "Subtitle"
+
+#: Collection_Management_System/lookup_providers.py
+msgid "Herausgeber"
+msgstr "Editor"
+
+#: Collection_Management_System/lookup_providers.py
+msgid "Erscheinungsort"
+msgstr "Place of publication"
+
+#: Collection_Management_System/lookup_providers.py
+msgid "Ersterscheinungsjahr"
+msgstr "Year first published"
+
+#: Collection_Management_System/lookup_providers.py
+msgid "Auflage"
+msgstr "Edition"
+
+#: Collection_Management_System/lookup_providers.py
+msgid "Band"
+msgstr "Volume"
+
+#: Collection_Management_System/views.py
+msgid "Ungültige Anfrage."
+msgstr "Invalid request."
+
+#: templates/collections/_ocr_modal.html
+msgid "Fotografiere die Titelseite möglichst gerade und bei gutem Licht. Danach suchst du aus, was übernommen wird."
+msgstr "Photograph the title page as straight as possible and in good light. Then choose what to use."
+
+#: templates/pages/privacy.html
+msgid ""
+"Fotografierst du beim Anlegen oder Bearbeiten eine Titelseite, geht der erkannte\n"
+"        Text an unseren Server. Er ordnet Titel, Autor, Verlag usw. nach festen Regeln zu, ohne\n"
+"        KI-Dienst, und fragt mit Titel, Autor und Jahr die oben genannten Bücherdatenbanken\n"
+"        ab. Der Text wird dabei nicht gespeichert."
+msgstr ""
+"If you photograph a title page while adding or editing an item, the recognised\n"
+"        text is sent to our server. It assigns title, author, publisher etc. by fixed rules, without\n"
+"        any AI service, and queries the book databases named above with title, author and\n"
+"        year. The text is not stored in the process."

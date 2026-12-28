@@ -72,6 +72,12 @@ def _significant(text: str) -> list[str]:
     return useful or words
 
 
+def telling_words(text: str, limit: int = 3) -> list[str]:
+    """The words that identify a title best, the best one first."""
+    words = [w for w in _significant(clean_text(text)) if len(w) > 3 and not w.isdigit()]
+    return sorted(words, key=lambda w: (fold(w) in _GENERIC, -len(w)))[:limit]
+
+
 def query_variants(query: str, limit: int = 6) -> list[str]:
     """Search strings for databases that want *every* word to match.
 

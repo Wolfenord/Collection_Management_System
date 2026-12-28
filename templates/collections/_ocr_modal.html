@@ -14,14 +14,15 @@
             <div class="modal-body">
                 <div id="ocrStart" class="text-center py-4">
                     <video id="ocrVideo" autoplay playsinline muted class="w-100 rounded bg-dark mb-3 d-none"></video>
-                    <p id="ocrIntro">{% trans "Fotografiere die Titelseite möglichst gerade und bei gutem Licht. Danach tippst du die Zeilen an, die du brauchst." %}</p>
+                    <p id="ocrIntro">{% trans "Fotografiere die Titelseite möglichst gerade und bei gutem Licht. Danach suchst du aus, was übernommen wird." %}</p>
                     <div class="d-flex flex-wrap justify-content-center gap-2">
                         <button type="button" class="btn btn-primary btn-lg" id="ocrCamera"><i class="bi bi-camera"></i> {% trans "Foto aufnehmen" %}</button>
                         <button type="button" class="btn btn-outline-secondary btn-lg" id="ocrChoose"><i class="bi bi-image"></i> {% trans "Bild auswählen" %}</button>
                     </div>
                     <input type="file" accept="image/*" capture="environment" id="ocrCameraFile" class="d-none" tabindex="-1" aria-hidden="true">
                     <input type="file" accept="image/*" id="ocrFile" class="d-none" tabindex="-1" aria-hidden="true">
-                    <p class="text-muted small mt-3 mb-0">{% trans "Liest auch Frakturschrift. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen." %}</p>
+                    <p class="text-muted small mt-3 mb-0">{% trans "Liest auch Frakturschrift. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen." %}
+                        {% if title_page %}{% trans "Titel, Autor und Jahr werden danach mit Bibliothekskatalogen verglichen." %}{% endif %}</p>
                 </div>
                 <div id="ocrWork" class="ocr-work d-none">
                     <div class="ocr-picture">
@@ -35,6 +36,11 @@
                     </div>
                     <div class="ocr-panel">
                         <div id="ocrStatus" class="small mb-2" role="status"></div>
+                        <div id="ocrFacts" class="d-none mb-3">
+                            <div class="form-label">{% trans "Erkannte Buchdaten" %}</div>
+                            <div id="ocrFactList"></div>
+                            <p class="form-text mt-2 mb-0">{% trans "Stimmt etwas nicht? Verbessere es hier oder tippe Zeilen im Bild an und wähle darunter das Feld." %}</p>
+                        </div>
                         <label class="form-label" for="ocrText">{% trans "Ausgewählter Text" %}</label>
                         <textarea id="ocrText" class="form-control" rows="2" placeholder="{% trans 'Tippe Zeilen im Bild an. Du kannst den Text hier noch korrigieren.' %}"></textarea>
                         <div id="ocrFields" class="d-none mt-3">
@@ -51,7 +57,8 @@
             </div>
             <div class="modal-footer py-2 d-none" id="ocrFooter">
                 <button type="button" class="btn btn-outline-primary d-none" id="ocrDone">{% trans "Fertig" %}</button>
-                <button type="button" class="btn btn-primary" id="ocrSearch" disabled><i class="bi bi-search"></i> {% trans "Damit suchen" %}</button>
+                <button type="button" class="btn btn-primary d-none" id="ocrApply"><i class="bi bi-check-lg"></i> {% trans "Ausgewählte übernehmen" %}</button>
+                <button type="button" class="btn btn-outline-primary" id="ocrSearch" disabled><i class="bi bi-search"></i> {% trans "Damit suchen" %}</button>
             </div>
         </div>
     </div>

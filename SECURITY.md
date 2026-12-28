@@ -104,6 +104,10 @@ zusätzlich in die Rate-Limits der öffentlichen Endpunkte.
   liest Tesseract (WebAssembly, `static/vendor/tesseract/`) auf dem Gerät des
   Nutzers, es wird kein Bild an den Server oder Dritte gesendet. Die CSP
   erlaubt dafür `'wasm-unsafe-eval'` (nur WebAssembly, kein `eval()`).
+- **Auswertung von Titelseiten** (`title_page.py`): Der im Browser erkannte
+  Text geht im Formular an den eigenen Server, der ihn nach Regeln auswertet
+  (kein KI-Dienst) und nicht speichert. Titel, Autor und Jahr werden mit den
+  Bücherdatenbanken oben abgeglichen (gleiches Limit wie die Suche).
 - **Preissuche = reine Link-Sammlung**: Der Server kontaktiert keine
   Kaufplattform und scrapt nichts. Erst der Klick des Nutzers öffnet die
   Plattform (`rel="noopener noreferrer nofollow"`, neuer Tab); die Links

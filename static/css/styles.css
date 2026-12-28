@@ -694,6 +694,11 @@ td .cell-editor {
 .ocr-frame { position: absolute; border: 2px dashed #c2410c; background: rgba(194, 65, 12, 0.12); pointer-events: none; }
 .ocr-field { --bs-btn-disabled-color: var(--cms-muted); --bs-btn-disabled-border-color: var(--cms-line); }
 .ocr-field.done::before { content: "✓ "; }
+.ocr-fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.5rem; align-items: center; margin-bottom: 0.6rem; }
+.ocr-fact label { font-size: 0.875rem; font-weight: 600; }
+.ocr-fact .form-control, .ocr-fact .form-text { grid-column: 2; }
+.ocr-fact textarea { field-sizing: content; min-height: 3.6rem; }
+.ocr-fact .form-text { margin-top: 0.1rem; }
 @media (min-width: 992px) {
     .ocr-work { grid-template-columns: minmax(0, 1fr) 340px; }
     .ocr-stage canvas { max-height: 68vh; }
