@@ -28,6 +28,7 @@ class TextMatchTests(SimpleTestCase):
     def test_historic_letters_and_line_breaks(self):
         self.assertEqual(clean_text('Koͤniglich Preußiſche  An⸗\nfange'), 'Königlich Preußische Anfange')
         self.assertEqual(clean_text('Kirchen⸗\nund Weltgeſchichte'), 'Kirchen- und Weltgeschichte')
+        self.assertEqual(clean_text('исто-\nрія'), 'исторія')
         self.assertEqual(clean_text(None), '')
 
     def test_old_spelling_becomes_modern_but_names_stay(self):

@@ -9,6 +9,9 @@ browser recognised on a photo. No external service is involved.
 bottom and returns ``{attribute: {'value': str, 'lines': [indexes]}}`` with
 attributes of :data:`lookup_providers.ATTRIBUTES`. The recognition misreads
 letters, so every pattern works on a simplified spelling (see ``_plain``).
+
+The words of title pages are listed for German, English, French, Latin,
+Russian, Greek and Hebrew side by side: a page often mixes them.
 """
 
 from __future__ import annotations
@@ -18,15 +21,19 @@ import unicodedata
 from datetime import date
 from difflib import SequenceMatcher, get_close_matches
 
-from .text_match import clean_text, fold, similarity, telling_words
+from .text_match import clean_text, fold, name_forms, similarity, telling_words
 
 MAX_LINES = 80
 MAX_LINE_LENGTH = 300
 
 
+# Russian letters abolished in 1918, and the Greek final sigma
+_SAME_LETTER = str.maketrans('ѣіѳѵς', 'еифиσ')
+
+
 def _plain(text: str) -> str:
     """Lower case without accents: 'Göttingen,' -> 'gottingen,'."""
-    text = unicodedata.normalize('NFD', text.lower().replace('ß', 'ss'))
+    text = unicodedata.normalize('NFD', text.lower().replace('ß', 'ss').translate(_SAME_LETTER))
     return ''.join(c for c in text if not unicodedata.combining(c))
 
 
@@ -54,6 +61,94 @@ _CITY = {_plain(name): name for name in _CITIES} | {
     'wienn': 'Wien', 'zurch': 'Zürich', 'munster': 'Münster', 'new york': 'New York',
     'st. gallen': 'St. Gallen', 'st. petersburg': 'St. Petersburg', 'st. louis': 'St. Louis',
     'den haag': 'Den Haag', 'vienna': 'Wien'}
+# The same places as pages in other languages name them, in simplified spelling
+_CITY |= {name.strip(): line.split(':')[0].strip() for line in '''
+Amsterdam: amstelodami, amstelaedami, amstelredami
+Antwerpen: antverpiae, anvers, antwerp
+Athen: αθηναισ, αθηναι, αθηνησι, athens
+Augsburg: augustae vindelicorum
+Basel: basileae, basle, bale
+Bath: bath
+Berlin: berolini
+Birmingham: birmingham
+Bologna: bononiae, bologna
+Bonn: bonnae
+Bordeaux: bordeaux
+Braunschweig: brunsvigae
+Breslau: vratislaviae
+Bristol: bristol
+Brüssel: bruxelles, brussels, bruxellis
+Budapest: budapestini
+Cambridge: cantabrigiae
+Den Haag: la haye, hagae comitum, hagae-comitum, the hague
+Dresden: dresdae
+Edinburgh: edinburgi, edimbourg
+Florenz: florentiae, firenze, florence
+Frankfurt: francofurti, francofvrti, francfort
+Freiburg: friburgi
+Genf: genevae, geneve, geneva
+Göttingen: gottingae
+Haarlem: haarlem, harlem
+Halle: halae
+Hamburg: hamburgi
+Hannover: hannoverae
+Heidelberg: heidelbergae
+Jena: jenae, ienae
+Jerusalem: ירושלים, ירושלם
+Kasan: казань, казани
+Kiew: киевъ, киев, киеве
+Köln: coloniae, coloniae agrippinae, cologne
+Königsberg: regiomonti
+Konstantinopel: κωνσταντινουπολει
+Kopenhagen: hauniae, havniae, copenhagen, copenhague
+Leiden: lugduni batavorum, lugduni batavor, lugduni batav, lugd. batav, leyden, leyde
+Leipzig: lipsiae, leipsic, λειψια, λειψιαι
+Leningrad: ленинград
+Liverpool: liverpool
+London: londini, londinii, londres, לונדון, лондонъ, λονδινω
+Löwen: lovanii, louvain
+Lüttich: leodii, liege
+Lyon: lyon, lyons, lugduni
+Madrid: madrid, matriti
+Mailand: mediolani, milano, milan
+Mainz: moguntiae
+Manchester: manchester
+Marburg: marburgi
+Marseille: marseille
+Moskau: москва, москве, moscow, moscou
+München: monachii, munich
+Neapel: neapoli, napoli, naples
+New York: new-york, n.y
+Nürnberg: norimbergae, nuremberg
+Odessa: одесса, одессе
+Oxford: oxonii, oxoniae
+Padua: patavii, padova
+Paris: parisiis, lutetiae parisiorum, lutetiae, παρισιοισ
+Petrograd: петроград, петроградъ
+Prag: pragae, prague, פראג
+Preßburg: posonii
+Riga: рига
+Rom: romae, roma, rome, ρωμη
+Rotterdam: roterodami
+Rouen: rouen
+St. Petersburg: петербургъ, петербург, петербурге, санктпетербургъ, санктпетербург, санктпетербурге, спб, petropoli, saint-petersbourg
+Straßburg: argentorati, strasbourg
+Stuttgart: stuttgartiae
+Toulouse: toulouse
+Tübingen: tubingae
+Turin: taurini, torino, turin
+Uppsala: upsaliae, upsala
+Utrecht: trajecti ad rhenum, traiecti ad rhenum
+Venedig: venetiis, venezia, venise, venice, βενετια, ενετιησι, ונציה
+Warschau: варшава, varsaviae, ווארשא, ורשה, ווארשע
+Wien: vindobonae, vienne, βιεννη, ווין
+Wilna: вильна, ווילנא, וילנא, ווילנע
+York: york
+Zürich: turici
+'''.strip().splitlines() for name in line.split(':')[1].split(',')}
+# "St. Petersburg", "С.-Петербургъ", "Lugduni Batavorum", "Hagae-Comitum"
+_TWO_WORDS = '|'.join(sorted((re.escape(name) for name in _CITY if ' ' in name), key=len, reverse=True))
+_PLACE_WORD = re.compile(rf"(?<!\w)(?:{_TWO_WORDS})(?!\w)|(?<!\w)(?:с\.?[ -]{{0,2}}|st\.?[ -]{{1,2}})?[^\W\d_][\w-]{{2,}}|(?<!\w)n\.y")
 # "Frankfurt am Main", "Halle a. d. S.", "Freiburg im Breisgau"
 _CITY_ADDITION = r'(?:\s+(?:am|an der|a\.?\s?/?\s?[mo]\.?|a\.?\s?d\.?|im|i\.?\s?/?\s?b[r.]*)\s*(?:main|mayn|oder|saale|breisgau|preisgan|[so]\.)?)?'
 
@@ -71,51 +166,135 @@ max maximilian melchior michael moritz moriz nathan nikolaus nicolaus norbert os
 peter philipp rainer ralph reinhard reinhold ricarda richard robert roderich rosa rudolf rudolph ruth samuel sebastian
 siegfried siegmund sigmund sigismund simon sophie stefan stephan theodor therese thomas thomasius tileman tobias ulrich
 ursula valentin victor viktor vincenz volkmar walter walther werner wilhelm wilhelmine wilh william willibald willy
-wolf wolfgang'''.split())
+wolf wolfgang
+
+abraham adrian alan alice allan allen ambrose andrew ann anne anthony archibald arabella ben benjamin catherine christopher
+colin cuthbert daphne dorothy ebenezer edith edmond edward edwin eleanor eliza elizabeth ellen emily eric ethel evelyn ezra
+frances francis geoffrey gerald gilbert giles godfrey grace graham harriet harry helen herman hilaire horace horatio hugh
+humphrey ian isaac isabella jack jane jean jerome joan joanna joe jonas jules kate katherine kenneth lawrence leigh leslie lewis
+lucy luke mark matthew maurice michael miles nancy nathaniel nicholas noel oliver patrick percy peregrine philip ralph
+raymond reginald reuben robin roger ronald rose rudyard rupert samson sarah sidney simeon stephen susan sydney
+tom toby virginia vincent wilfred wilkie winston
+
+achille adele adolphe adrien agathe aime alain alexandre alexis alphonse amedee anatole andre ange annie antoine
+antonin apollinaire aristide armand arsene aurore auguste augustin barthelemy baptiste benoit bernardin blaise camille casimir
+catulle celestin cesar charlotte claude clement colette constant denis desire diane dominique edgard edme edmee edouard elie eloi
+emile etienne eugenie fabre felicite fernand francois francoise frederic gaston gedeon gerard germain germaine gilles guillaume
+gustave guy hector henri hippolyte honore hubert hyacinthe isidore jacques jeanne jehan joachim jules laurent lazare
+lucien ludovic madeleine marc marcel marguerite marius mathieu maxime michel nicolas octave olivier paulin philippe
+pierre prosper rene romain sebastien stephane sylvain theodore theophile urbain victorien voltaire xavier yves
+
+aulus aurelius caius caii cornelii flavius flavii gaius gaii gnaeus julii lucius lucii lucretius marcus marci publius
+publii quintus quinti sextus sexti tiberius titus titi valerius valerii aulii iulius iohannes ioannes ioannis johannis iacobus
+jacobus jacobi petrus petri paulus pauli guilielmus guilielmi guilelmus gulielmus gulielmi henricus henrici carolus caroli
+fridericus friderici franciscus francisci antonius antonii georgius georgii gerardus gerardi hugonis josephus josephi
+ludovicus ludovici immanuel immanuelis augustus augusti hermannus hermanni erasmus desiderius desiderii benedictus benedicti
+benedicto christianus christiani christophorus theodorus theodori otho ottonis robertus roberti thomae justus
+gothofredus godofredus godofredi bernardus bernardi philippus philippi michaelis nicolai aemilius aemilii emilius
+
+alessandro andrea angelo antonio benedetto carlo cesare dante domenico enrico ercole ernesto ettore filippo francesco
+gabriele galileo giacomo giambattista giordano giorgio giosue giovanni giulio giuseppe grazia guglielmo ippolito italo leonardo
+lodovico lorenzo luca luigi marco matteo michelangelo niccolo paolo pietro silvio torquato ugo umberto vincenzo vittorio
+diego federico fernando jorge jose juan lope luis manuel miguel pablo pedro ramon
+
+александр александръ алексей алексеи алексея анна антон антонъ афанасий афанасии борис борисъ василий василии василия
+владимир владимиръ всеволод гавриил гавриилъ георгий георгии григорий григории дмитрий дмитрии евгений евгении екатерина
+иван иванъ ивана илья иосиф иосифъ константин константинъ лев левъ михаил михаилъ михаила михаило николай николаи
+николая осип павел павелъ павла петр петръ петра семен сергей сергеи степан федор федоръ фьодор юрий яков яковъ
+исаак максим максимъ марина владислав
+
+αθανασιοσ αθανασιου αλεξανδροσ αλεξανδρου ανδρεασ ανδρεου ανδρονικου αναστασιου αντωνιοσ αντωνιου αριστειδησ αριστειδου
+αριστοτελησ βασιλειοσ βασιλειου γεωργιοσ γεωργιου γρηγοριου δημητριοσ δημητριου διονυσιοσ διονυσιου εμμανουηλ θεοδωροσ
+θεοδωρου ιωαννησ ιωαννου ιωσηφ κωνσταντινοσ κωνσταντινου μιχαηλ νικολαοσ νικολαου παναγιωτου παυλου πετρου σπυριδωνοσ
+σπυριδων στεφανου σωκρατουσ χριστοφορου αδαμαντιου
+
+אברהם אהרן אליהו אליעזר אלכסנדר ברוך גבריאל דוד זאב חיים יהודה יהושע יוסף יחיאל יחזקאל יעקב יצחק ישעיה ישראל
+לוי מאיר מנחם מרדכי משה נחמן נחום נתן נפתלי עמנואל צבי רפאל שאול שלום שלמה שמואל שמעון שניאור'''.split())
 
 _NUMBER = (r'(?:erste|zwe[iy]te|dritte|vierte|funfte|sechste|siebente|siebte|achte|neunte|zehnte|elfte|eilfte|'
-           r'zwolfte|[a-z]+zehnte|[a-z]+zigste|letzte|first|second|third|fourth|fifth|sixth|\d{1,3}\.?|[ivxl]+\.)[rsnm]?')
+           r'zwolfte|[a-z]+zehnte|[a-z]+zigste|letzte|\d{1,3}\.?|[ivxl]+\.)[rsnm]?')
+# "first", "deuxième", "2e", "primus", "второе", "δεύτερος", "ראשון"
+_ORDINAL = (r'(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|[a-z]+teenth|\d+(?:st|nd|rd|th|e|me|eme|-?[а-я]{1,2})?|'
+            r'premiere?|deuxieme|seconde?|troisieme|quatrieme|cinquieme|sixieme|septieme|huitieme|neuvieme|dixieme|derniere?|'
+            r'prim[aiu]\w?|secund\w+|terti\w+|quart\w+|quint\w+|sext\w+|septim\w+|octav\w+|alter\w?|ultim\w+|'
+            r'перв\w+|втор\w+|трет\w+|четверт\w+|пят(?!н)\w+|шест\w+|седьм\w+|восьм\w+|девят\w+|десят\w+|'
+            r'πρωτ\w+|δευτερ\w+|τριτ\w+|τεταρτ\w+|πεμπτ\w+|εκτ\w+|'
+            r'ראשון|ראשונה|שני|שניה|שלישי\w?|רביעי\w?|חמישי\w?|[א-ת][\'"]?|[ivxlc]+)')
 _EDITION = re.compile(
     rf'^(?:{_NUMBER}|neue|neueste|verbesserte|vermehrte|durchgesehene|wohlfeile|revised|new)\b.*'
-    rf'\b(?:auf[li]a[gq]e|aufl|ausgabe|ausg|edition|tausend)\b|^\d+[.\s-]+.*\b(?:aufl|tausend)')
+    rf'\b(?:auf[li]a[gq]e|aufl|ausgabe|ausg|edition|tausend)\b|^\d+[.\s-]+.*\b(?:aufl|tausend)'
+    rf"|^(?:the )?(?:{_ORDINAL}|nouvelle|revised|new|enlarged|nova|novissima|новое|νεα)[,\s](?:.*\s)?(?:edition|editio|издание|εκδοσισ)(?!\w)"
+    r'|^edition (?:nouvelle|revue|corrigee|augmentee|originale|definitive|ornee|illustree)'
+    rf'|^(?:editio|издание|εκδοσισ)\s(?:{_ORDINAL}|nova|novissima|emendat\w+|correct\w+|auctior|princeps|stereotyp\w*|новое|исправл\w+|νεα)(?!\w)'
+    r'|^(?:מהדורה|הוצאה) (?:ראשונה|שני\w*|שלישי\w*|חדשה|חמישי\w*|רביעי\w*)$')
 _VOLUME = re.compile(
     rf'^(?:{_NUMBER}\s*(?:und\s+\w+\s+)?(?:u?band|bd|t[hb]?e[il]+l|abt[hb]?eilung|lieferung|heft|buch|bandchen|jahrgang|half?te|volume)\b'
-    r'|(?:band|t[hb]?eil|heft|jahrgang|lieferung|volume|vol\.?|bd\.?)\s+(?:[ivxl]+|\d+)\b)')
-_BY = re.compile(r'^(?:v[o0ce][nxryu]|yon|ron|von herrn|vom verfasser|by|per|par|durch|verfasst von|verfasser|author)[.:]?$')
-_BY_PREFIX = re.compile(r'^(?:von|by|verfasst von|dargestellt von|geschrieben von|written by)\s+(?=\S)', re.I)
+    r'|(?:band|t[hb]?eil|heft|jahrgang|lieferung|volume|vol\.?|bd\.?)\s+(?:[ivxl]+|\d+)\b'
+    rf'|(?:tome?|tomus|volumen?|pars|partie|part|vol|t|томъ?|часть|ч|книга|выпускъ?|τομοσ|μεροσ|τευχοσ|חלק|כרך|ספר)[.,]?\s(?:the\s)?{_ORDINAL}\.?(?!\w)'
+    rf'|{_ORDINAL}\s(?:tome|partie|volume|part|томъ?|часть|выпускъ?|τομοσ)(?!\w)'
+    r'|in (?:two|three|four|five|six|\w+) volumes|en (?:deux|trois|quatre) (?:volumes|parties|tomes))')
+_BY = re.compile(r'^(?:v[o0ce][nxryu]|yon|ron|von herrn|vom verfasser|by|per|par|durch|verfasst von|verfasser|author|'
+                 r'auct[ho]+re|authore|autore|avctore|di|da|door|сочинени[ея]|соч|составилъ?|υπο|συνταχθεν υπο|συγγραφεν υπο|מאת|מאתי|פון|חברו)[.:]?$')
+_BY_PREFIX = re.compile(r'^(?:von|by|verfasst von|dargestellt von|geschrieben von|written by|par|pa[nk](?=\s+(?:M|Fr|J)\.?\s)|auctore|υπ[οό]|מאת|פון|соч(?:\.|инен[иі]е))\s+(?=\S)', re.I)
 _WORK_OF = re.compile(r'\b(?:dargestellt|verfasst|entworfen|bearbeitet|ausgearbeitet|gesammelt|geordnet|erklart|erlautert|'
-                      r'beschrieben|erzahlt|zusammengestellt|written|vorgetragen|abgehandelt)(?:\s+(?:von|by))?[.:]?$')
-_EDITOR = re.compile(r'\b(?:herausg\w*|heransg\w*|hrsg|hg|redigi?e?rt|edited|redaction|redaktion|editor|besorgt)\b')
-_TRANSLATOR = re.compile(r'\b(?:[ub]+bersetzt|ubersetzung|ubertragen|verteutscht|verdeutscht|translated|nachgedichtet)\b'
+                      r'beschrieben|erzahlt|zusammengestellt|written|vorgetragen|abgehandelt|'
+                      r'ecrite?|composee?|redigee?|recueillis?|compiled|collected|drawn up)(?:\s+(?:von|by|par))?[.:]?$|(?<!\w)(?:сочинено|сочиненна\w+)$')
+_EDITOR = re.compile(r'\b(?:herausg\w*|heransg\w*|hrsg|hg|redigi?e?rt|edited|redaction|redaktion|editor|besorgt|'
+                     r'publiee?s? (?:par|avec|sous|d.apres)|editee?s? par|sous la direction|annotee?s? par|edidit|edidervnt|ediderunt|edente|edita|recensuit|'
+                     r'recognovit|curavit|curante|cura|ex recensione|recensione|instruxit|illustravit|под редакци\w+|подъ редакци\w+|подъ? ред|'
+                     r'издалъ?|изданн\w+|εκδιδοντοσ|εκδοθεν|εκδιδεται|επιμελεια)\b|(?<!\w)(?:הוציא לאור|יצא לאור|ערוך)')
+_TRANSLATOR = re.compile(r'\b(?:[ub]+bersetzt|ubersetzung|ubertragen|verteutscht|verdeutscht|translated|englished|done into english|nachgedichtet|tradui\w+|traduction|traducteur|'
+                         r'interprete|latine reddidit|vertit|convertit|latine versa|перевелъ?|перевод\w*|переведен\w+|μεταφρα\w+|μεταφραστησ)\b|(?<!\w)(?:תרגום|מתורגם|נעתק)'
                          r'|^aus dem \w+(?:schen|n)\b.*\bvon\b|^in[s\']* deutsche\b')
 _CREDENTIAL = re.compile(
     r'\b(?:pro[fps]\w{0,4}ss?[eo]r\w*|prof\.|mit[gs]lied\w*|doctor|doktor|director|direktor|bibliothekar|custos|pastor|prediger|'
     r'pfarrer|lehrer|\w*rath|universitat|univerfitat|akademie|gymnasium|ritter|ordentl\w*|ausserordentl\w*|privatdocent|hofrath|'
+    r'fellow|member of|author of|late (?:of|rector|professor|fellow)|master of arts|barrister|rector of|vicar of|chaplain|esq|f\.r\.s|m\.a\.|'
+    r'professeur|membre de|docteur|chevalier|conseiller|avocat au|bibliothecaire|ancien (?:eleve|professeur|ministre)|de l.academie|de l.institut|auteur d\w*|'
+    r'doctoris|academi\w+ \w+ soci\w+|philosophiae doctor\w*|p\. ?p\. ?o|профессор\w*|академик\w*|член\w*|доктор\w*|действительн\w+|'
+    r'καθηγητ\w+|διδακτορ\w+|αρχιμανδριτ\w+|διευθυντ\w+|'
     r'gesellschaft der|arzt)\b|^o\.\s?[oo0]?\.?\s?pro')
-_EQUIPMENT = re.compile(r'^(?:mit|nebst|with)\s.*(?:abb[il]+dung|tafel|karte|kupfer|holzschnitt|figuren|illustration|portrait|'
+_EQUIPMENT = re.compile(r'^(?:mit|nebst|with|avec|orne|illustree?|cum|accedit|accedunt|accesserunt|съ|с|μετα)\s.*(?:planches|gravures|cartes|notes|'
+                        r'figures|privilege|vignettes|tabul|figuris|privilegio|indic|engravings|plates|maps|woodcuts|рисунк|портрет|карт|чертеж|εικον|πιναχ|πινακ|abb[il]+dung|tafel|karte|kupfer|holzschnitt|figuren|illustration|portrait|'
                         r'bildnis|plan[e ]|steindruck|titelbild|privileg|freiheit|frey?heit|approbation|vorwort|vorrede|register)')
-_PRINTER = re.compile(r'\b(?:ged[r]?ruckt|druck|drnck|printed|buchdruckerei|officin)\b')
+_PRINTER = re.compile(r'\b(?:ged[r]?ruckt|druck|drnck|printed|buchdruckerei|officin|'
+                      r'imprime|imprimerie|typis|typogr\w*|impress\w+|типограф\w+|тип|печатано|τυποισ|τυπογραφει\w+)\b|(?<!\w)ב?[דר]פוס|נדפס')
+_PRINTED_FOR = re.compile(r'\bprinted (?:and sold )?for\b|\bs[uv]mp?tib[uv]s\b|\bimpensis\b|\bprostant\b')
 _PUBLISHER = re.compile(
     r'\b(?:\w*ver[li]ag\w*|buchhandl\w*|\w*buchh\b|\w+buchhandlung\w*|\w*commission\w*|publish\w*|\w+presse?|press|'
-    r'typographisch\w*|comptoir|industrie-?comptoir|gedruckt|druck|verein\w*|& (?:sohn|co|sons?|comp)\w*)\b'
+    r'typographisch\w*|comptoir|industrie-?comptoir|gedruckt|druck|verein\w*|(?:&|and|et) (?:sohn|co|sons?|comp|cie|fils|brothers|filium|filios|soc)\w*|'
+    r'librair\w+|libraires?|editeurs?|imprim\w+|freres|printed|sold by|bros|brothers|apud|s[uv]mp?tib[uv]s|sumptu|typis|impensis|prostant|excudebat|ex officina|in officina|'
+    r'in aedibus|formis|in bibliopolio|типограф\w+|тип|издани[ея]|издательств\w*|книгоиздательств\w*|изд|товариществ\w*|печатано|τυποισ|τυπογραφει\w+|εκδοτ\w+|'
+    r'βιβλιοπωλει\w+)\b|(?:^|\s)chez\s|(?<!\w)(?:ב?[דר]פוס|נדפס|הוצאת|פארלאג|פערלאג|פֿארלאג)(?!\w)'
     r'|^(?:be[iy]|bev|dey|ben)\s+(?:[a-z]\.?\s?){0,3}[a-z]{3,}')
-_ADDRESS = re.compile(r'\b(?:strasse|street|str\.|no\.|nro\.|adresse|zweigniederlass\w*|unter den linden)\b')
+_ADDRESS = re.compile(r'\b(?:strasse|street|str\.|no\.|nro\.|adresse|zweigniederlass\w*|unter den linden|strand|holborn|piccadilly|paternoster|'
+                      r'cheapside|broadway|churchyard|rue|quai|boulevard|place|passage)\b')
 _NOISE = re.compile(r'digiti[sz]ed|g[o0]+gle|loogle|internet archive|\blibrary\b|university.?of|ex libris|bibliotheca')
 _CONNECTING = frozenset(  # a line ending or starting with one of these goes on
     'der die das des dem den ein eine einer eines und oder in im zu zum zur fur von vom nach uber unter durch an am auf '
-    'aus bei beim mit seine seinen ihre ihrer ihren the of and a for in on to with u. sowie wie auch dessen deren sein'.split())
+    'aus bei beim mit seine seinen ihre ihrer ihren the of and a for in on to with u. sowie wie auch dessen deren sein '
+    'or from by his her their its an being which into between during '
+    'de du la le les l et ou en dans sur pour avec au aux un une par sous depuis jusqu a '
+    'in de ex ad ac atque cum sive seu ab e pro per di del della dei il e '
+    'и в въ о об объ с съ к къ на по за от отъ до из изъ для или при у его ея их '
+    'και του τησ των το τον την τα η ο οι αι εισ εκ εξ εν απο μετα περι προσ κατα τω τη υπο '
+    'של על עם או את אל פי ועל'.split())
 _SUBTITLE = re.compile(r'^(?:oder|nebst|enthaltend\w*|worin\w*|ein(?:e)?\s|roman\b|novelle|erzahlung|gedichte\b|vortrag|drama|\w+s drama|'
                        r'schauspiel|lustspiel|trauerspiel|beitrag|handbuch fur|auswahl|proben|verzeichni|einfuhrung|sammlung|zugleich|'
-                       r'nachrichten|versuch|abriss|bis zum|bis zur|welche[mrns]?\b|quellen|in ihrem|in verbindung|unter mitwirkung|mit\s)')
-_SERIES = re.compile(r'\b(?:bibliothek|sammlung|collection|series|library|classics|beitrage zur|monographien|schriften der)\b')
+                       r'nachrichten|versuch|abriss|bis zum|bis zur|welche[mrns]?\b|quellen|in ihrem|in verbindung|unter mitwirkung|mit\s|'
+                       r'or,|or the|being|containing|consisting|a (?:novel|tale|romance|poem|story|comedy|tragedy|play|study|history of the)\b|comedie|tragedie|drame|poeme|'
+                       r'recueil|contenant|precedee?|suivie?\b|ou (?:l|le|la|les|recherches|histoire)\b|(?:sive|seu)\b|или\s|содержащ|повесть|романъ|комедия|драма|ητοι|εγχειριδιον|in quo|in qua|quibus)')
+_SERIES = re.compile(r'\b(?:bibliothek|sammlung|collection|series|library|classics|beitrage zur|monographien|schriften der|bibliotheque|библиотека|βιβλιοθηκη)\b')
 
 _ROMAN = re.compile(r'^m[mdclxvi]{3,}$')
 _YEAR = re.compile(r'(?<![\d.])(1[4-9]\d\d|20[0-4]\d)(?!\d)')
 # Titles before a name: "Dr. phil. W. Koner", "Geh. Reg.-Rat Dr. A. Miethe"
 _NAME_TITLES = re.compile(
     r"^(?:(?:geh\w*\.?|reg\.?[-\s]?rat\w*|med\w*\.?[-\s]?rat\w*|hofrat\w*|d[*'°ra][.,]?|df\.|dr,|dk\.?|du\.|d\.(?=\s?(?:dr|[a-z]{3,}))|"
-    r'prof\w*\.?|jur\.|phil\.|med\.|theol\.|hrn?\.?|herrn?|freiherrn?|weiland|weil\.|lic\.|mag\.|m\.(?=\s?[a-z]{4,})|sir|the late|den?|dem)\s*)+', re.I)
-_PARTICLES = frozenset('von van de der den zu zur vom und u. & of la le du di y im'.split())
+    r'prof\w*\.?|jur\.|phil\.|med\.|theol\.|hrn?\.?|herrn?|freiherrn?|weiland|weil\.|lic\.|mag\.|m\.(?=\s?[a-z]{4,})|sir(?=\s)|the late|the rev\.?|the right hon\.?|rev\.|(?:lord|lady|captain)(?=\s)|capt\.|'
+    r"(?:mr|mrs|mme|mlle|mm)(?:\.|(?=\s))|m\.(?!\s?[a-z]\.)|le p\.|le r\. ?p\.|messire|monsieur|madame|l['’]abbe|l['’]abbé|(?:le|m\. le) (?:comte|baron|marquis|chevalier|docteur|dr\.?)|"
+    r'г-на|г-жи|г\.|проф\.|академика|д-ра|ר[\'׳]|רבי|רבינו|הרב|de[nm](?=\s))\s*)+', re.I)
+_PARTICLES = frozenset('von van de der den zu zur vom und u. & of la le du des di y im и και et and'.split())
 
 
 # --- Helpers -------------------------------------------------------------------
@@ -124,8 +303,8 @@ def _tidy(text: str) -> str:
     """Remove what the recognition adds around a text (stains, rules)."""
     text = re.sub(r'\s+([,.;:!?])', r'\1', text)
     text = re.sub(r'(?<=[a-zäöüß])\.(?=[A-ZÄÖÜ][a-zäöü])', '. ', text)
-    text = re.sub(r'^[^\w„“"»(]+', '', text)
-    return re.sub(r'[\s,;:/|*=~^_<>„»«\\–—-]+$', '', text).strip()
+    text = re.sub(r'^(?:[^\w„“"»(]|_)+', '', text)
+    return re.sub(r'[\s,;:/|*=~^_<>„»«©\[\]\\–—-]+$', '', text).strip()
 
 
 def _drop_stop(text: str) -> str:
@@ -144,7 +323,7 @@ def _normal_case(text: str, title: bool) -> str:
     for i, word in enumerate(words):
         plain = _plain(word.strip('.,;:()'))
         # Single capitalised lines between others: "Bayerische / SAGEN UND BRÄUCHE"
-        if not whole and not (len(plain) > 2 and word.isupper() and not re.fullmatch(r'[ivxlcdm]+', plain)):
+        if not whole and not ((len(plain) > 2 or i and len(plain) == 2 and plain in _CONNECTING) and word.isupper() and not re.fullmatch(r'[ivxlcdm]+', plain)):
             result.append(word)
             continue
         small = plain in _CONNECTING if title else plain in _PARTICLES
@@ -154,11 +333,24 @@ def _normal_case(text: str, title: bool) -> str:
             and re.search(r'(?:ig|sam|bar|haft|er|st|t)e[nrsm]?$', plain))
         if i and (small or adjective):
             result.append(word.lower())
-        elif re.fullmatch(r'(?:[^\W\d_]\.)+', word) or plain in ('ii', 'iii', 'iv', 'vi'):
+        elif re.fullmatch(r'(?:[^\W\d_]\.)+', word) or plain != 'i' and re.fullmatch(r'x{0,3}(?:ix|iv|v?i{0,3})', plain):
             result.append(word)
         else:
-            result.append(re.sub(r"[^\W\d_]+(?:['’][^\W\d_]+)?", lambda m: m.group(0).capitalize(), word))
+            result.append(_capital(word, first=not i))
     return ' '.join(result)
+
+
+def _capital(word: str, first: bool) -> str:
+    """'KIRCHE' -> 'Kirche', "D'ALEMBERT" -> "d'Alembert", "LEO’S" -> "Leo’s"."""
+    def change(match):
+        before, mark, after = match.groups()
+        if not mark:
+            return before.capitalize()
+        if len(before) > 1:
+            return before.capitalize() + mark + after.lower()
+        small = before in 'dlDL' and not first
+        return (before.lower() if small else before.upper()) + mark + (after.lower() if _plain(after) in _CONNECTING else after.capitalize())
+    return re.sub(r"([^\W\d_]+)(?:(['’])([^\W\d_]+))?", change, word)
 
 
 def _sentence(edition: str) -> str:
@@ -182,9 +374,11 @@ def _cities(text: str) -> list[tuple[int, int, str]]:
     if len(plain) != len(text):
         return []
     found = []
-    for match in re.finditer(r"(?:st\. |new |den )?[a-z][a-z-]{2,}", plain):
+    for match in _PLACE_WORD.finditer(plain):
         word = match.group(0)
         name = _CITY.get(word)
+        if name is None and re.match(r'(?:с|st)\W+', word):        # "С.-Петербургъ"
+            name = _CITY.get(re.sub(r'^\w+\W+', '', word))
         if name is None and len(word) >= 6 and not match.start():
             close = get_close_matches(word, _CITY, n=1, cutoff=0.86)
             name = _CITY[close[0]] if close else None
@@ -209,7 +403,12 @@ def _year(text: str, latest: int) -> int | None:
     years = [int(y) for y in _YEAR.findall(compact) if int(y) <= latest]
     if years:
         return years[-1]
-    roman = re.sub(r'[\s.,]', '', _plain(text))
+    hebrew = _hebrew_year(text)
+    if hebrew:
+        return hebrew if hebrew <= latest else None
+    # "MDCCCXXVI.", "Anno M DCC XX", "OXONII, MDCCCXLVIII"
+    roman = re.search(r'(?:^|[\s,.:])(m[\s.,]*(?:[mdclxvi][\s.,]*){3,})$', _plain(text))
+    roman = re.sub(r'[\s.,]', '', roman.group(1)) if roman else ''
     if _ROMAN.match(roman):
         values = [{'m': 1000, 'd': 500, 'c': 100, 'l': 50, 'x': 10, 'v': 5, 'i': 1}[c] for c in roman]
         year = sum(-v if v < max(values[i + 1:], default=0) else v for i, v in enumerate(values))
@@ -218,37 +417,75 @@ def _year(text: str, latest: int) -> int | None:
     return None
 
 
+_HEBREW = re.compile(r'[א-ת]')
+_OTHER_LETTERS = re.compile('[\u0370-\u052f\u0590-\u05ff\u1f00-\u1fff]')
+
+
+def _hebrew_year(text: str) -> int | None:
+    """'שנת תרל״ה לפ״ק' (635 of the sixth millennium) -> 1875."""
+    match = re.search(r'שנת\s+(ת[א-ת"\'׳״]{1,6})(?![א-ת])|(?<![א-ת])(ת[א-ת"\'׳״]{1,6})\s+לפ', text)
+    letters = re.sub(r'\W', '', (match.group(1) or match.group(2)) if match else '')
+    values = [dict(zip('אבגדהוזחטיכלמנסעפצקרשתךםןףץ',
+                       (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 20, 40, 50, 80, 90)))[c]
+              for c in letters]
+    if len(values) < 2 or values != sorted(values, reverse=True):
+        return None         # a verse whose letters add up to the year
+    return 1240 + sum(values)
+
+
 def _person(text: str) -> str:
     """The name in 'Dr. JOSEPH LANGEN, Professor in Bonn' – or ''."""
     text = _BY_PREFIX.sub('', _tidy(text))
     text = _NAME_TITLES.sub('', text)
-    text = re.split(r',|;|\(|\bProf|\baus\b|\bin\b', text)[0]
+    text = re.split(r',|;|\(|\bProf|\baus\b|\bin\b|\bde l[\'’](?:Acad|Inst)', text)[0]
     text = re.sub(r'\.(?=[^\W\d_]{3}|[A-ZÄÖÜ]\.)', '. ', _tidy(text))
     text = _drop_stop(_normal_case(text, title=False))
     words = text.split()
     if words and _plain(words[0]) not in _FIRST_NAMES and len(words[0]) >= 5 and len(words) > 1:
         close = get_close_matches(_plain(words[0]), _FIRST_NAMES, n=1, cutoff=0.82)     # "lOSEPH", "ammanuel"
-        if close and not words[0].endswith('.'):
+        # "Gustavo" is no misread "Gustav", but another language.
+        ending = close and re.search(r'(?:us|is|[aeio])$', _plain(words[0])) and not re.search(r'(?:us|is|[aeio])$', close[0])
+        if close and not ending and not words[0].endswith('.'):
             words[0] = close[0].capitalize()
             text = ' '.join(words)
+    if _HEBREW.search(text):        # no capitals that tell a name from other words
+        known = next((i for i, w in enumerate(words[:3]) if w in _FIRST_NAMES), None)
+        if known is None:
+            return ''
+        words = words[known:known + 4]
+        text = ' '.join(words)
     names = [w for w in words if _plain(w) not in _PARTICLES]
     if not 1 <= len(names) <= 5 or len(words) > 8 or len(text) > 70 or re.search(r'\d', text):
         return ''
     if not any(len(re.sub(r'\W', '', w)) >= 3 for w in names):
         return ''
-    if sum(w[0].isupper() for w in names) < len(names):
+    if _CREDENTIAL.match(_plain(text)):         # "Fellow of Trinity College"
+        return ''
+    if any(w[0].islower() for w in names if not re.match(r"[dl]['’]", w)):
         return ''
     return text
 
 
+def _named_by(text: str) -> str:
+    """The name in "Par M. DE LA CONDAMINE", with everything in one line."""
+    if not _BY_PREFIX.match(text):
+        return ''
+    rest = _BY_PREFIX.sub('', text)
+    name = re.split(r'[,;(]', rest)[0]
+    clear = _NAME_TITLES.match(rest) or name.isupper() and len(name) >= 6
+    return _sure_person(text) or (_person(text) if clear else '')
+
+
 def _sure_person(text: str) -> str:
     """A name that is recognisable without "von" before it."""
+    if _VOLUME.search(_plain(text)) or _EDITION.search(_plain(text)):
+        return ''
     name = _person(text)
     parts = re.split(r'[\s.]+', name)
     words = [_plain(p) for p in parts if p]
     if len(words) < 2 or any(w in _CONNECTING and w not in _PARTICLES for w in words):
         return ''
-    initials = re.match(r'(?:[^\W\d_]\.\s?)+[^\W\d_]{3,}', name)
+    initials = re.match(r'(?:[^\W\d_]\.[\s-]?)+(?:d[eu] (?:la )?)?[^\W\d_]{3,}', name)
     return name if initials or words[0] in _FIRST_NAMES and len(words) <= 4 else ''
 
 
@@ -256,6 +493,9 @@ def _publisher_name(text: str) -> str:
     """'VERLAG VON MAX COHEN & SOHN (FR. COHEN)' -> 'Max Cohen & Sohn'."""
     text = re.sub(r'^\W*[©®€]\.?\s', 'S. ', text)      # a Fraktur S
     text = re.sub(r'\(.*$|[,;]\s*(?:\d|N[or]o?\.).*$|;.*$', '', _tidy(text))
+    parts = re.split(r',\s*', text)         # "John Murray, Albemarle Street"
+    address = next((i for i, part in enumerate(parts) if i and _ADDRESS.search(_plain(part))), len(parts))
+    text = ', '.join(parts[:address])
     text = _YEAR.sub('', text)
     cities = _cities(text)
     if cities and cities[0][0] <= 1 and len(text) - cities[0][1] > 5:      # "Braunschweig. Verlag von …"
@@ -263,6 +503,11 @@ def _publisher_name(text: str) -> str:
     text = re.sub(r"(?i)^(?:(?:herausgegeben|ged[r]?ruckt|druck|auf kosten|printed|im|in|kommissions-?|commissions-?)\s*(?:und|u\.|&|and)?\s*)?"
                   r"(?:(?:selbst)?verlage?|commission|eigenthum)?[.\s]*(?:\b(?:von|vom|der|des|bei|bey|bev|dey|ben|by|for|für|the)\b\s*)*"
                   r"(?:den\s+)?", '', text, count=1)
+    text = re.sub(r"(?i)^(?:(?:printed|published)?\s*(?:(?:and\s+)?[fs]old\s+)?(?:and\s+)?(?:for|by)\b|(?:[àa] paris,?\s*)?chez|apud|prostant|(?:s[uv]mp?tib[uv]s|impensis|typis|formis|(?:ex|in)\s+(?:officina|aedibus)|et|ac)"
+                  r"(?:\s+(?:sumptibus|impensis|typis|formis|et|ac))*|excudebat|τ[υύ]ποις|εκ του τυπογραφε[ιί]ου|נדפס)\s+(?:the\s+)?", '', text, count=1)
+    text = re.sub(r'(?i)^въ?\s+типограф\w+', 'Типографія' if re.search('[іѣъ]', text.lower()) else 'Типография', text)
+    text = re.sub(r'^ב?[דר]פוס', 'דפוס', text)
+    text = re.sub(r"(?i)[,.]?\s+(?:(?:imprimeurs?|libraires?|[ée]diteurs?|publishers?|booksellers?|издатель)(?:\s*[-–,]\s*|\s+et\s+|\s+and\s+)?)+(?:\s+d[eu]\s.*)?\.?$", '', text)
     # The place at the end: "im Insel-Verlag zu Leipzig", "Piper, München"
     for start, end, _name in reversed(_cities(text)):
         if start > 3 and not re.sub(r'[\s.,]', '', text[end:]):
@@ -279,6 +524,9 @@ class _Line:
     def __init__(self, index: int, raw: dict):
         self.index = index
         self.text = _tidy(clean_text(str(raw.get('text') or ''))[:MAX_LINE_LENGTH])
+        hebrew = len(_HEBREW.findall(self.text))
+        if hebrew and hebrew > len(re.findall(r'[A-Za-z]', self.text)):     # misread words between Hebrew ones
+            self.text = _tidy(' '.join(re.sub(r'\S*[A-Za-z|\[\]]\S*', '', self.text).split()))
         # "v o n" and "H a n d b u c h": spaced words that were not closed up
         if re.fullmatch(r'(?:[^\W\d_] ){2,}[^\W\d_][.,]?', self.text):
             self.text = self.text.replace(' ', '')
@@ -340,12 +588,13 @@ def _imprint(lines: list[_Line], latest: int, put) -> int:
         words = len(line.text.split())
         place = line.cities and line.cities[0][0] <= 3 and words <= 6 and not _CREDENTIAL.search(line.plain)
         firm = _PUBLISHER.search(line.plain) and not _EDITOR.search(line.plain) and not _CREDENTIAL.search(line.plain) \
-            and not _BY_PREFIX.match(line.plain) and words <= 12
+            and not _BY_PREFIX.match(line.plain) and not _EDITION.search(line.plain) and words <= 12
         if place or firm:
             if i and _BY.match(lines[i - 1].plain):
                 break       # "von / Karl Verlag"
             start = i
-        elif _EDITION.search(line.plain) or _VOLUME.search(line.plain) or _EQUIPMENT.search(line.plain) or _BY.match(line.plain):
+        elif _EDITION.search(line.plain) or _VOLUME.search(line.plain) or _EQUIPMENT.search(line.plain) or _BY.match(line.plain) \
+                or _EDITOR.search(line.plain):
             if start < count:
                 break
         elif start < count and i < start - 3:
@@ -384,14 +633,18 @@ def _imprint(lines: list[_Line], latest: int, put) -> int:
         return len(re.findall(r'[^\W\d_]', rest)) < 5
 
     firms = [line for line in foot if not only_place(line) and 'eigent' not in line.plain
-             and (_PUBLISHER.search(line.plain) or _EDITOR.search(line.plain))]
-    best = [line for line in firms if not _PRINTER.search(line.plain) or 'verlag' in line.plain] or firms
+             and (_PUBLISHER.search(line.plain) or _EDITOR.search(line.plain)) and not re.search(r'(?:edited by|par|von)$', line.plain)]
+    best = [line for line in firms if not _PRINTER.search(line.plain) or 'verlag' in line.plain
+            or _PRINTED_FOR.search(line.plain)] or firms
     if not best:   # "Christian Kaiser" below the place
-        best = [line for line in foot if not only_place(line) and not _ADDRESS.search(line.plain)
+        best = [line for line in foot if not only_place(line) and not _ADDRESS.search(line.plain.split(',')[0])
                 and 'eigent' not in line.plain and line.letters >= 5 and not _EDITION.search(line.plain) and line.confidence >= 60]
     for line in best:
         name = _publisher_name(line.text)
-        if len(re.findall(r'[^\W\d_]', name)) >= 3:
+        if re.search(r'(?:published|printed|sold) (?:by|for)$', line.plain) and line is not foot[-1]:
+            line = foot[foot.index(line) + 1]
+            name = _publisher_name(line.text)
+        if len(re.findall(r'[^\W\d_]', name)) >= 3 and not re.fullmatch(r'[mdclxvi\s.]+|издани[ея]|печатано|impressum|typis|(?:published|printed|sold) (?:by|for)', _plain(name)):
             put('publisher', name, [line])
             break
     return start
@@ -399,7 +652,8 @@ def _imprint(lines: list[_Line], latest: int, put) -> int:
 
 def _name_after(body: list[_Line], i: int) -> tuple[str, list[_Line]]:
     """The name that follows a "von" or "herausgegeben von" in line ``i``."""
-    inline = re.search(r'(?i)\b(?:von|by)\s+(.+)$', body[i].text)
+    inline = re.search(r'(?i)(?<!\w)(?:von|by|par|recensuit|edidit|curante|(?:ex )?recensione|редакц\w+|перевод\w*|издал\w*|υπ[οό]|επιμελε[ιί]α|מאת)\s+(.+)$',
+                       body[i].text)
     if inline and not _plain(inline.group(1)) in _CONNECTING:
         name = _person(inline.group(1))
         if name:
@@ -419,6 +673,7 @@ def _persons(body: list[_Line], put) -> list[tuple[int, str]]:
     """Author, editor, translator. Returns ``(position, role)`` of the lines
     where the title cannot go on."""
     marks: list[tuple[int, str]] = []
+    open_marks: set[int] = set()     # those without a name
     appendix = False       # "Nebst einem Anhang … von …" names someone else
     done_until = -1
     for i, line in enumerate(body):
@@ -434,15 +689,18 @@ def _persons(body: list[_Line], put) -> list[tuple[int, str]]:
             role = 'authors' if re.search(r'erklart|erlautert|bearbeitet', line.plain) else 'translator'
         elif _BY.match(line.plain) or _WORK_OF.search(line.plain):
             role = 'authors'
-        elif _BY_PREFIX.match(line.text) and _sure_person(line.text):
+        elif _named_by(line.text):
             role = 'authors'
         if role is None:
             continue
+        if _BY.match(line.plain) and marks and marks[-1][1] != 'authors' and marks[-1][0] in open_marks and i - marks[-1][0] <= 3:
+            role = marks[-1][1]     # "Literally translated, with a commentary, / … / by"
         # "Herausgegeben / von / Karl Müllenhoff"
         name, used = _name_after(body, i)
         if not name:
             if role != 'authors':
                 marks.append((i, role))
+                open_marks.add(i)
             continue
         marks.append((i, role))
         done_until = body.index(used[0])
@@ -456,6 +714,8 @@ def _persons(body: list[_Line], put) -> list[tuple[int, str]]:
             if any(used <= i for used, _role in marks):
                 break
             name = _sure_person(line.text)
+            if _HEBREW.search(name) and (i > 1 or len(name.split()) > 3):
+                continue
             if name and not _SUBTITLE.match(line.plain):
                 following = body[i + 1].plain.split()[:1] if i + 1 < len(body) else []
                 if not i and re.search(r'[a-z]{4,}s$', name) and name.split()[-1].lower() not in _FIRST_NAMES \
@@ -528,7 +788,7 @@ def _title(body: list[_Line], persons: list[tuple[int, str]], put) -> None:
             texts[i] = texts[i].rstrip('.')
     title = _tidy(_join(texts))
     if author_at is not None:      # "… Erfindungen von / Samuel Thomson"
-        title = re.sub(r'\s(?:von|by)$', '', title)
+        title = re.sub(r'(?i)\s(?:von|by|par)$', '', title)
     title = _drop_stop(_normal_case(title, title=True))
     if title[:1].islower():
         title = title[0].upper() + title[1:]
@@ -580,7 +840,7 @@ def _alike(a: str, b: str) -> float:
 
 def _same_surname(a: str, b: str) -> float:
     """'Hammer' and 'Hammer-Purgstall' are the same person."""
-    return max(_alike(x, y) for x in {a, *a.split('-')} for y in {b, *b.split('-')} if len(x) > 2 and len(y) > 2) \
+    return max(_alike(x, y) for x in {*name_forms(a), *a.split('-')} for y in {*name_forms(b), *b.split('-')} if len(x) > 2 and len(y) > 2) \
         if len(a) > 2 and len(b) > 2 else 0.0
 
 
@@ -610,8 +870,9 @@ def _main_title(record: dict) -> str:
 
 def _without_names(title: str, record: dict) -> str:
     names = [re.escape(surname_of(n)) for n in str(record.get('authors') or '').split(', ') if surname_of(n)]
-    title = re.split(r'(?i)\s(?:von|durch|by)\s(?=(?:\S+\s){0,4}?(?:' + '|'.join(names or ['$^']) + r'))', title)[0]
+    title = re.split(r'(?i)\s(?:von|durch|by|par)\s(?=(?:\S+\s){0,4}?(?:' + '|'.join(names or ['$^']) + r'))', title)[0]
     title = re.sub(r'(?i)[\s,.;]+(?:' + _NUMBER + r')\s+(?:band|t[h]?eil)\W*$', '', title)
+    title = re.sub(r'\s*[(\[]\d{4}[)\]]\s*$', '', title)
     return title.strip(' =/:;,.-–')
 
 
@@ -637,6 +898,8 @@ def compare(facts: dict, page_text: str, records: list[dict], oldest: list[dict]
     def use(key: str, new, corrected: bool = False) -> None:
         if new in (None, '') or str(new) == value(key):
             return
+        if corrected and _OTHER_LETTERS.search(value(key)) and not _OTHER_LETTERS.search(str(new)):
+            return          # only a transcription of what the page says
         entry = {'value': str(new), 'lines': facts.get(key, {}).get('lines', []), 'source': 'catalogue'}
         if corrected:
             entry['read'] = value(key)
@@ -671,7 +934,7 @@ def compare(facts: dict, page_text: str, records: list[dict], oldest: list[dict]
             else:     # not the editor, and not someone of another edition
                 fits = _same_surname(surname, surname_of(value('editor'))) < 0.75 and (
                     any(w.startswith(fold(surname)) for w in page_words) or bool(year) and str(r.get('year')) == year)
-            if surname and fits:
+            if surname and fits and _plain(surname) not in _CITY:
                 names.append(name)
     if names:
         reference = surname_of(read)
@@ -705,7 +968,8 @@ def compare(facts: dict, page_text: str, records: list[dict], oldest: list[dict]
                    and int(r['year']) >= max(1450, int(r.get('author_born') or 0) + 14))
     if len(years) > 2 and years[1] - years[0] > 50:
         years.pop(0)        # one record far off the others: a typing error
-    if years and (not year or years[0] <= int(year)):
+    # Without a year on the page a late one is probably that of a reprint.
+    if years and years[0] <= int(year or 1950):
         first = years[0]
         later = _EDITION.search(_plain(value('edition'))) and not re.match(r'erste|first|1\.', _plain(value('edition')))
         if not (later and str(first) == year):

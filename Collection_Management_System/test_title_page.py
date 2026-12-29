@@ -6,6 +6,7 @@ The pages are real ones, as the text recognition read them – with its errors.
 import json
 import time
 from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase
 from django.urls import reverse
@@ -84,6 +85,62 @@ class AnalyseTests(SimpleTestCase):
         self.check(HUXLEY, title='Welt-Wohin?', authors='Aldous Huxley', editor=None, publisher='Insel-Verlag',
                    place='Leipzig')
 
+    def test_english(self):
+        self.check(page(
+            ('THE HISTORY', 51), ('OF THE', 20), ('AMERICAN INDIANS', 60), ('BY', 12), ('JAMES ADAIR, Esq.', 26),
+            ('SECOND EDITION, REVISED', 18), ('IN TWO VOLUMES', 18), ('LONDON:', 22),
+            ('Printed for JOHN MURRAY, Albemarle Street.', 20), ('MDCCLXXV.', 18)),
+            title='The History of the American Indians', authors='James Adair', place='London', publisher='John Murray',
+            year='1775', edition='Second edition, revised')
+        self.check(page(
+            ('THE LETTERS OF JOHN KEATS', 50), ('EDITED BY', 12), ('SIDNEY COLVIN', 26), ('MACMILLAN AND CO.', 20),
+            ('NEW YORK', 20), ('1891', 18)), editor='Sidney Colvin', authors=None, place='New York', publisher='Macmillan and Co.')
+
+    def test_french(self):
+        self.check(page(
+            ("RELATION ABRÉGÉE D'UN VOYAGE", 61), ('Par M. DE LA CONDAMINE, de', 24), ("l'Académie des Sciences,", 23),
+            ('NOUVELLE EDITION', 25), ('A PARIS,', 27), ('Chez ROLLIN Fils, Libraire, Quai des Auguſtins,', 22),
+            ('M DCC XLIV.', 24)),
+            title="Relation Abrégée d'un Voyage", authors='De la Condamine', edition='Nouvelle edition', place='Paris',
+            publisher='ROLLIN Fils', year='1744')
+        self.check(page(
+            ('MADAME BOVARY', 60), ('MŒURS DE PROVINCE', 30), ('PAR', 12), ('GUSTAVE FLAUBERT', 30), ('TOME PREMIER', 18),
+            ('PARIS', 22), ('MICHEL LÉVY FRÈRES, LIBRAIRES-ÉDITEURS', 20), ('1857', 20)),
+            authors='Gustave Flaubert', volume='Tome Premier', place='Paris', publisher='Michel Lévy Frères', year='1857')
+
+    def test_latin(self):
+        self.check(page(
+            ('SEXTI POMPEI FESTI', 40), ('DE VERBORUM SIGNIFICATU', 50), ('EDIDIT', 12), ('AEMILIUS THEWREWK', 24),
+            ('PARS I', 18), ('LIPSIAE', 20), ('SUMPTIBUS ET TYPIS B. G. TEUBNERI', 20), ('MDCCCLXXXIX', 20)),
+            title='De Verborum Significatu', authors='Sexti Pompei Festi', editor='Aemilius Thewrewk', volume='Pars I',
+            place='Leipzig', publisher='B. G. Teubneri', year='1889')
+        self.check(page(
+            ('TITI LUCRETI CARI', 50), ('DE RERUM NATURA', 50), ('WITH A TRANSLATION AND NOTES', 14), ('BY', 12),
+            ('H. A. J. MUNRO M.A.', 24), ('FELLOW OF TRINITY COLLEGE CAMBRIDGE', 14), ('CAMBRIDGE', 20), ('1864', 20)),
+            year='1864', place='Cambridge', authors='Titi Lucreti Cari')
+        self.check(page(('ETHICA', 60), ('AUCTORE', 12), ('BENEDICTO DE SPINOZA', 30), ('LUGDUNI BATAVORUM', 22), ('1677', 20)),
+                   title='Ethica', authors='Benedicto de Spinoza', place='Leiden')
+
+    def test_russian(self):
+        self.check(page(
+            ('ИСТОРІЯ', 50), ('РУССКОЙ СЛОВЕСНОСТИ', 60), ('сочиненіе', 12), ('МИХАИЛА МАКСИМОВИЧА', 24), ('ТОМЪ ПЕРВЫЙ', 18),
+            ('ИЗДАНІЕ ВТОРОЕ', 18), ('С.-ПЕТЕРБУРГЪ', 20), ('Въ типографіи Э. Праца', 16), ('1839', 18)),
+            title='Исторія Русской Словесности', authors='Михаила Максимовича', volume='Томъ Первый', edition='Изданіе второе',
+            place='St. Petersburg', publisher='Типографія Э. Праца', year='1839')
+
+    def test_greek(self):
+        self.check(page(
+            ('ΤΑ ΚΥΠΡΙΑΚΑ', 60), ('ΥΠΟ', 12), ('ΑΘΑΝΑΣΙΟΥ Α. ΣΑΚΕΛΛΑΡΙΟΥ', 26), ('ΤΟΜΟΣ ΔΕΥΤΕΡΟΣ', 18), ('ΕΝ ΑΘΗΝΑΙΣ', 20),
+            ('ΤΥΠΟΙΣ Π. Δ. ΣΑΚΕΛΛΑΡΙΟΥ', 18), ('1891', 18)),
+            title='Τα Κυπριακα', authors='Αθανασιου Α. Σακελλαριου', volume='Τομος Δευτερος', place='Athen', year='1891')
+
+    def test_hebrew(self):
+        self.check(page(
+            ('ספר', 30), ('סדר הדורות', 80), ('מאת', 14), ("ר' יחיאל היילפרין", 26), ('חלק ראשון', 20), ('ווארשא', 30),
+            ("בדפוס ר' יצחק גאלדמאן", 20), ('שנת תרל"ה לפ"ק', 20)),
+            title='ספר סדר הדורות', authors='יחיאל היילפרין', volume='חלק ראשון', place='Warschau',
+            publisher="דפוס ר' יצחק גאלדמאן", year='1875')
+
     def test_year_forms(self):
         for text, year in (('1 8 2 6', '1826'), ('MDCCCXXVI.', '1826'), ('I806.', '1806'), ('MCMXXIII', '1923')):
             self.check(page(('Faust', 60), ('von', 15), ('Johann Wolfgang Goethe', 30), ('Leipzig', 20), (text, 20)),
@@ -141,9 +198,43 @@ class CompareTests(SimpleTestCase):
         self.assertEqual(facts['authors']['value'], 'Johann Wolfgang von Goethe')
         self.assertNotIn('first_year', facts)
 
+    def test_names_in_another_case_and_script(self):
+        greek = page(('ΤΑ ΚΥΠΡΙΑΚΑ', 60), ('ΥΠΟ', 12), ('ΑΘΑΝΑΣΙΟΥ ΣΑΚΕΛΛΑΡΙΟΥ', 26), ('ΕΝ ΑΘΗΝΑΙΣ', 20), ('1891', 18))
+        facts = self.run_on(greek, [record('Τα Κυπριακά', 'Αθανάσιος Α. Σακελλάριος', 1890)])
+        self.assertEqual(facts['authors']['value'], 'Αθανάσιος Α. Σακελλάριος')
+        self.assertEqual(facts['first_year']['value'], '1890')
+        # A record that only has the transcription tells the year, but not the title.
+        facts = self.run_on(greek, [record('Ta Kypriaka', 'Athanasios A. Sakellarios', 1890)])
+        self.assertEqual(facts['title']['source'], 'page')
+        self.assertEqual(facts['first_year']['value'], '1890')
+
+        latin = page(('SEXTI POMPEI FESTI', 40), ('DE VERBORUM SIGNIFICATU', 50), ('LIPSIAE', 20), ('1889', 20))
+        facts = self.run_on(latin, [record('De verborum significatu', 'Sextus Pompeius Festus', 1889)])
+        self.assertEqual(facts['authors']['value'], 'Sextus Pompeius Festus')
+
     def test_other_books_change_nothing(self):
         facts = self.run_on(LANGEN, [record('Kochbuch', 'Joseph Langen', 1850), record('Geschichte der römischen Kirche', 'X. Y.', 1850)])
         self.assertEqual({fact['source'] for fact in facts.values()}, {'page'})
+
+
+class OriginalScriptTests(SimpleTestCase):
+    RECORD = '''<r xmlns:m="http://www.loc.gov/MARC21/slim"><m:record>
+      <m:datafield tag="100"><m:subfield code="6">880-01</m:subfield><m:subfield code="a">Pypin, Aleksandr</m:subfield></m:datafield>
+      <m:datafield tag="245"><m:subfield code="6">880-02</m:subfield><m:subfield code="a">Istorija literatury</m:subfield></m:datafield>
+      <m:datafield tag="264"><m:subfield code="b">Tip. Stasjuleviča</m:subfield><m:subfield code="c">1879</m:subfield></m:datafield>
+      <m:datafield tag="880"><m:subfield code="6">100-01/(N</m:subfield><m:subfield code="a">Пыпин, Александр</m:subfield></m:datafield>
+      <m:datafield tag="880"><m:subfield code="6">245-02/(N</m:subfield><m:subfield code="a">История литературы</m:subfield></m:datafield>
+      </m:record></r>'''
+
+    def test_catalogue_answers_in_the_script_of_the_question(self):
+        with mock.patch.object(lookup_providers, '_http_get_text', return_value=self.RECORD) as get:
+            found = lookup_providers.oldest_editions(['Исторія', 'литературъ'], 'Пыпина')[0]
+            self.assertEqual((found['title'], found['authors'], found['year']), ('История литературы', 'Александр Пыпин', '1879'))
+            asked = parse_qs(urlparse(get.call_args.args[0]).query)['query'][0]
+            self.assertIn('alma.title=История and alma.title=литератур and', asked)
+            self.assertIn('(alma.creator=Пыпина or alma.creator=Пыпин)', asked)
+            found = lookup_providers.oldest_editions(['Istorija'], 'Pypin')[0]
+            self.assertEqual((found['title'], found['authors']), ('Istorija literatury', 'Aleksandr Pypin'))
 
 
 class TitlePageViewTests(UsabilityTestCase):

@@ -21,7 +21,7 @@
                     </div>
                     <input type="file" accept="image/*" capture="environment" id="ocrCameraFile" class="d-none" tabindex="-1" aria-hidden="true">
                     <input type="file" accept="image/*" id="ocrFile" class="d-none" tabindex="-1" aria-hidden="true">
-                    <p class="text-muted small mt-3 mb-0">{% trans "Liest auch Frakturschrift. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen." %}
+                    <p class="text-muted small mt-3 mb-0">{% trans "Liest auch Frakturschrift und Titelseiten auf Englisch, Französisch, Latein, Russisch, Griechisch und Hebräisch. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen." %}
                         {% if title_page %}{% trans "Titel, Autor und Jahr werden danach mit Bibliothekskatalogen verglichen." %}{% endif %}</p>
                 </div>
                 <div id="ocrWork" class="ocr-work d-none">
@@ -31,6 +31,16 @@
                                     title="{% trans 'Einen Rahmen um Text ziehen, der nicht oder falsch erkannt wurde' %}"><i class="bi bi-bounding-box"></i> {% trans "Bereich lesen" %}</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="ocrRotate"><i class="bi bi-arrow-clockwise"></i> {% trans "Drehen" %}</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="ocrAgain"><i class="bi bi-camera"></i> {% trans "Neues Foto" %}</button>
+                            <select id="ocrLanguage" class="form-select form-select-sm ocr-language" aria-label="{% trans 'Sprache der Titelseite' %}">
+                                <option value="" data-label="{% trans 'Sprache automatisch' %}">{% trans "Sprache automatisch" %}</option>
+                                <option value="de">{% trans "Deutsch" %}</option>
+                                <option value="en">{% trans "Englisch" %}</option>
+                                <option value="fr">{% trans "Französisch" %}</option>
+                                <option value="la">{% trans "Latein" %}</option>
+                                <option value="ru">{% trans "Russisch" %}</option>
+                                <option value="el">{% trans "Griechisch" %}</option>
+                                <option value="he">{% trans "Hebräisch" %}</option>
+                            </select>
                         </div>
                         <div id="ocrStage" class="ocr-stage"><canvas id="ocrCanvas"></canvas><div id="ocrLines"></div><div id="ocrFrame" class="ocr-frame d-none"></div></div>
                     </div>
@@ -42,7 +52,7 @@
                             <p class="form-text mt-2 mb-0">{% trans "Stimmt etwas nicht? Verbessere es hier oder tippe Zeilen im Bild an und wähle darunter das Feld." %}</p>
                         </div>
                         <label class="form-label" for="ocrText">{% trans "Ausgewählter Text" %}</label>
-                        <textarea id="ocrText" class="form-control" rows="2" placeholder="{% trans 'Tippe Zeilen im Bild an. Du kannst den Text hier noch korrigieren.' %}"></textarea>
+                        <textarea id="ocrText" dir="auto" class="form-control" rows="2" placeholder="{% trans 'Tippe Zeilen im Bild an. Du kannst den Text hier noch korrigieren.' %}"></textarea>
                         <div id="ocrFields" class="d-none mt-3">
                             <div class="form-label">{% trans "Übernehmen in" %}</div>
                             <div id="ocrFieldButtons" class="d-flex flex-wrap gap-2"></div>

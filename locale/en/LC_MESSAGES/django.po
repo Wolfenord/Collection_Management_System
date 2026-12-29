@@ -4307,3 +4307,35 @@ msgstr ""
 "        text is sent to our server. It assigns title, author, publisher etc. by fixed rules, without\n"
 "        any AI service, and queries the book databases named above with title, author and\n"
 "        year. The text is not stored in the process."
+
+#: templates/collections/_ocr_modal.html
+msgid "Sprache der Titelseite"
+msgstr "Language of the title page"
+
+#: templates/collections/_ocr_modal.html
+msgid "Sprache automatisch"
+msgstr "Language: automatic"
+
+#: templates/collections/_ocr_modal.html
+msgid "Französisch"
+msgstr "French"
+
+#: templates/collections/_ocr_modal.html
+msgid "Latein"
+msgstr "Latin"
+
+#: templates/collections/_ocr_modal.html
+msgid "Russisch"
+msgstr "Russian"
+
+#: templates/collections/_ocr_modal.html
+msgid "Griechisch"
+msgstr "Greek"
+
+#: templates/collections/_ocr_modal.html
+msgid "Hebräisch"
+msgstr "Hebrew"
+
+#: templates/collections/_ocr_modal.html
+msgid "Liest auch Frakturschrift und Titelseiten auf Englisch, Französisch, Latein, Russisch, Griechisch und Hebräisch. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen."
+msgstr "Also reads Fraktur (blackletter) and title pages in English, French, Latin, Russian, Greek and Hebrew. The text is recognised on your device; the photo is not uploaded for this."

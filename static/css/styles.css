@@ -675,6 +675,7 @@ td .cell-editor {
 
 /* Text from a photo (ocr.js): picture with tappable lines, next to the text */
 .ocr-work { display: grid; gap: 1rem; }
+.ocr-language { width: auto; max-width: 100%; }
 .ocr-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
 .ocr-stage canvas { max-width: 100%; max-height: 42vh; border-radius: 8px; }
 .ocr-line {
