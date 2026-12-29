@@ -232,7 +232,10 @@ _VOLUME = re.compile(
     r'|(?:band|t[hb]?eil|heft|jahrgang|lieferung|volume|vol\.?|bd\.?)\s+(?:[ivxl]+|\d+)\b'
     rf'|(?:tome?|tomus|volumen?|pars|partie|part|vol|t|томъ?|часть|ч|книга|выпускъ?|τομοσ|μεροσ|τευχοσ|חלק|כרך|ספר)[.,]?\s(?:the\s)?{_ORDINAL}\.?(?!\w)'
     rf'|{_ORDINAL}\s(?:tome|partie|volume|part|томъ?|часть|выпускъ?|τομοσ)(?!\w)'
+    r'|(?:nr|nro|no)[.,]?\s?\d{1,4}$'
     r'|in (?:two|three|four|five|six|\w+) volumes|en (?:deux|trois|quatre) (?:volumes|parties|tomes))')
+# "Ausgabe 1927": edition and year in one
+_EDITION_OF_YEAR = re.compile(r'^(?:ausgabe|edition|издание)\s(?:vo[nm]\s|of\s|de\s)?(?:1[4-9]|20)\d\d$')
 _BY = re.compile(r'^(?:v[o0ce][nxryu]|yon|ron|von herrn|vom verfasser|by|per|par|durch|verfasst von|verfasser|author|'
                  r'auct[ho]+re|authore|autore|avctore|di|da|door|сочинени[ея]|соч|составилъ?|υπο|συνταχθεν υπο|συγγραφεν υπο|מאת|מאתי|פון|חברו)[.:]?$')
 _BY_PREFIX = re.compile(r'^(?:von|by|verfasst von|dargestellt von|geschrieben von|written by|par|pa[nk](?=\s+(?:M|Fr|J)\.?\s)|auctore|υπ[οό]|מאת|פון|соч(?:\.|инен[иі]е))\s+(?=\S)', re.I)
@@ -261,7 +264,7 @@ _PRINTER = re.compile(r'\b(?:ged[r]?ruckt|druck|drnck|printed|buchdruckerei|offi
                       r'imprime|imprimerie|typis|typogr\w*|impress\w+|типограф\w+|тип|печатано|τυποισ|τυπογραφει\w+)\b|(?<!\w)ב?[דר]פוס|נדפס')
 _PRINTED_FOR = re.compile(r'\bprinted (?:and sold )?for\b|\bs[uv]mp?tib[uv]s\b|\bimpensis\b|\bprostant\b')
 _PUBLISHER = re.compile(
-    r'\b(?:\w*ver[li]ag\w*|buchhandl\w*|\w*buchh\b|\w+buchhandlung\w*|\w*commission\w*|publish\w*|\w+presse?|press|'
+    r'\b(?:\w*ver[li]ag\w*|buchhandl\w*|\w*buchh\b|\w+buchhandlung\w*|\w*grosshandlung|g\.m\.b\.h|\w*commission\w*|publish\w*|\w+presse?|press|'
     r'typographisch\w*|comptoir|industrie-?comptoir|gedruckt|druck|verein\w*|(?:&|and|et) (?:sohn|co|sons?|comp|cie|fils|brothers|filium|filios|soc)\w*|'
     r'librair\w+|libraires?|editeurs?|imprim\w+|freres|printed|sold by|bros|brothers|apud|s[uv]mp?tib[uv]s|sumptu|typis|impensis|prostant|excudebat|ex officina|in officina|'
     r'in aedibus|formis|in bibliopolio|типограф\w+|тип|издани[ея]|издательств\w*|книгоиздательств\w*|изд|товариществ\w*|печатано|τυποισ|τυπογραφει\w+|εκδοτ\w+|'
@@ -269,6 +272,10 @@ _PUBLISHER = re.compile(
     r'|^(?:be[iy]|bev|dey|ben)\s+(?:[a-z]\.?\s?){0,3}[a-z]{3,}')
 _ADDRESS = re.compile(r'\b(?:strasse|street|str\.|no\.|nro\.|adresse|zweigniederlass\w*|unter den linden|strand|holborn|piccadilly|paternoster|'
                       r'cheapside|broadway|churchyard|rue|quai|boulevard|place|passage)\b')
+# "Postfach 247", "Telefon: 3404, 3405"
+_CONTACT_WORDS = ('postfach', 'telefon', 'telephon', 'fernsprecher', 'fernruf', 'postscheckkonto', 'telephone', 'telegramm-adresse')
+# "G. m. b. H." at the end of a line, also misread: "<.m.b.H.", "c. m. h. H."
+_LIMITED = re.compile(r'(?<=[^\W\d_]{4})[\s,.]+(?:[^\s\d,.]{1,2}[.,]\s?)m\.\s?[bhpu]\.\s?[HKhn]\.?$|(?<=[^\W\d_]{4})[\s,]+g\.?\s?m\.?\s?b\.?\s?h\.?$', re.I)
 _NOISE = re.compile(r'digiti[sz]ed|g[o0]+gle|loogle|internet archive|\blibrary\b|university.?of|ex libris|bibliotheca')
 _CONNECTING = frozenset(  # a line ending or starting with one of these goes on
     'der die das des dem den ein eine einer eines und oder in im zu zum zur fur von vom nach uber unter durch an am auf '
@@ -524,6 +531,7 @@ class _Line:
     def __init__(self, index: int, raw: dict):
         self.index = index
         self.text = _tidy(clean_text(str(raw.get('text') or ''))[:MAX_LINE_LENGTH])
+        self.comma = str(raw.get('text') or '').rstrip().endswith(',')
         hebrew = len(_HEBREW.findall(self.text))
         if hebrew and hebrew > len(re.findall(r'[A-Za-z]', self.text)):     # misread words between Hebrew ones
             self.text = _tidy(' '.join(re.sub(r'\S*[A-Za-z|\[\]]\S*', '', self.text).split()))
@@ -531,6 +539,8 @@ class _Line:
         if re.fullmatch(r'(?:[^\W\d_] ){2,}[^\W\d_][.,]?', self.text):
             self.text = self.text.replace(' ', '')
         self.text = re.sub(r'(?<=[a-zäöüß]{2})(?=[A-ZÄÖÜ][a-zäöü]{2})', ' ', self.text)     # "DasBuchJesaia"
+        self.text = re.sub(r'^fl\.\s(?=([^\W\d_]+))', lambda m: 'H. ' if _plain(m.group(1)) in _FIRST_NAMES else m.group(0), self.text)
+        self.text = _LIMITED.sub(', G.m.b.H.', self.text)
         self.plain = _plain(self.text).strip(' .,:;')
         self.height = _number(raw.get('height'))
         self.confidence = _number(raw.get('confidence'), 100)
@@ -538,11 +548,19 @@ class _Line:
         self.letters = sum(map(len, letters))
         self.cities = _cities(self.text)
 
+    def contact(self) -> bool:
+        """Post box and telephone numbers of the publisher."""
+        words = re.findall(r'[^\W\d_][\w-]*', self.plain)
+        return bool(words) and bool(re.search(r'\d', self.plain)) and len(words) <= 4 \
+            and bool(get_close_matches(words[0], _CONTACT_WORDS, n=1, cutoff=0.75))
+
     def usable(self) -> bool:
         if _NOISE.search(self.plain):
             return False
         if re.search(r'\d{4}', self.text) or self.cities or _year(self.text, 2100):
             return self.confidence >= 30
+        if re.fullmatch(r'(?:nr|nro|no)\W{0,2}\d{1,4}', self.plain):
+            return self.confidence >= 60
         if self.plain in _CONNECTING or _BY.match(self.plain):
             return self.confidence >= (40 if _BY.match(self.plain) else 80 if len(self.plain) < 3 else 60)
         dense = self.letters >= 0.5 * len(self.text.replace(' ', ''))
@@ -561,7 +579,10 @@ def _number(value, default: float = 0) -> float:
 def analyse(raw_lines, *, latest_year: int | None = None) -> dict:
     latest = latest_year or date.today().year + 1
     lines = [_Line(i, raw) for i, raw in enumerate(raw_lines[:MAX_LINES]) if isinstance(raw, dict)]
-    lines = [line for line in lines if line.text and line.usable()]
+    contacts = {i for i, line in enumerate(lines) if line.contact()}
+    # "Donlach 247" beside "Telefon: 3404" is the post box
+    contacts |= {i for i, line in enumerate(lines) if contacts & {i - 1, i + 1} and re.fullmatch(r'[^\W\d_]+ \d{1,5}', line.plain)}
+    lines = [line for i, line in enumerate(lines) if line.text and i not in contacts and line.usable()]
     result: dict = {}
 
     def put(attribute: str, value: str, used: list[_Line]) -> None:
@@ -574,6 +595,9 @@ def analyse(raw_lines, *, latest_year: int | None = None) -> dict:
     body = lines[:foot]
     persons = _persons(body, put)
     _title(body, persons, put)
+    of_year = next((line for line in body if _EDITION_OF_YEAR.search(line.plain)), None)
+    if of_year:
+        put('year', str(_year(of_year.text, latest) or ''), [of_year])
     return result
 
 
@@ -599,6 +623,12 @@ def _imprint(lines: list[_Line], latest: int, put) -> int:
                 break
         elif start < count and i < start - 3:
             break
+    # "H. Otto Spangenberg / Röhrengroßhandlung": the company stands above its trade.
+    company = None
+    if 0 < start < count and re.fullmatch(r'\w+grosshandlung', lines[start].plain) \
+            and lines[start - 1].height > 1.3 * lines[start].height:
+        start -= 1
+        company = lines[start]
     foot = lines[start:]
 
     # The year stands alone or after the place; the lowest one counts.
@@ -639,8 +669,10 @@ def _imprint(lines: list[_Line], latest: int, put) -> int:
     if not best:   # "Christian Kaiser" below the place
         best = [line for line in foot if not only_place(line) and not _ADDRESS.search(line.plain.split(',')[0])
                 and 'eigent' not in line.plain and line.letters >= 5 and not _EDITION.search(line.plain) and line.confidence >= 60]
+    if company and not _PUBLISHER.search(company.plain):
+        best = [company, *best]
     for line in best:
-        name = _publisher_name(line.text)
+        name = _publisher_name(line.text.split(',')[0] if line is company and 'G.m.b.H.' not in line.text else line.text)
         if re.search(r'(?:published|printed|sold) (?:by|for)$', line.plain) and line is not foot[-1]:
             line = foot[foot.index(line) + 1]
             name = _publisher_name(line.text)
@@ -727,14 +759,19 @@ def _persons(body: list[_Line], put) -> list[tuple[int, str]]:
     return sorted(marks)
 
 
+def _is_edition(line: _Line) -> bool:
+    return bool(_EDITION.search(line.plain) or _EDITION_OF_YEAR.search(line.plain))
+
+
 def _title(body: list[_Line], persons: list[tuple[int, str]], put) -> None:
-    edition = next((line for line in body if _EDITION.search(line.plain)), None)
+    edition = next((line for line in body if _is_edition(line)), None)
     if edition:
         text = edition.text
         put('edition', _drop_stop(_sentence(text)), [edition])
     volume = next((line for line in body if _VOLUME.search(line.plain)), None)
     if volume:
         text = re.sub(r'(?i)\bübt?and\b', 'Band', volume.text)       # Fraktur B
+        text = re.sub(r'(?i)^(n(?:r|ro|o)\W*\d+)\.$', r'\1', text)
         put('volume', _drop_stop(_normal_case(text, title=True)), [volume])
 
     ends = {i for i, _role in persons}
@@ -745,7 +782,7 @@ def _title(body: list[_Line], persons: list[tuple[int, str]], put) -> None:
     after_author = False
     skip = 0
     for i, line in enumerate(body):
-        stop = i in ends or _EDITION.search(line.plain) or _VOLUME.search(line.plain) or _EQUIPMENT.search(line.plain) \
+        stop = i in ends or _is_edition(line) or _VOLUME.search(line.plain) or _EQUIPMENT.search(line.plain) \
             or _BY.match(line.plain) or _WORK_OF.search(line.plain)
         if stop:
             if blocks[-1]:
@@ -786,6 +823,8 @@ def _title(body: list[_Line], persons: list[tuple[int, str]], put) -> None:
     for i, following in enumerate(main[1:]):      # "Geschichte. / des / …"
         if following.plain.split()[:1] and following.plain.split()[0] in _CONNECTING:
             texts[i] = texts[i].rstrip('.')
+        elif main[i].comma and not following.text.startswith('('):             # "Gas-, Wasser-, Dampfleitungen, / Abwässeranlagen"
+            texts[i] += ','
     title = _tidy(_join(texts))
     if author_at is not None:      # "… Erfindungen von / Samuel Thomson"
         title = re.sub(r'(?i)\s(?:von|by|par)$', '', title)

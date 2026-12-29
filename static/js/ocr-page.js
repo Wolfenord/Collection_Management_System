@@ -7,7 +7,8 @@
 //
 //   CmsPage.flatten(grey, w, h)      even, white background (Uint8Array)
 //   CmsPage.findLines(flat, w, h)    [{x0,y0,x1,y1, height, slope, parts}]
-//   CmsPage.compose(flat, w, h, ls, letter)
+//   CmsPage.narrow(ls)               the lines in tall narrow letters
+//   CmsPage.compose(flat, w, h, ls, letter, wider)
 //       {data, width, height, rows: [{y0,y1,line}]}; letter = height of a capital
 //   CmsPage.fuse(ls, sheets, page)   [{text, confidence, height, box}]
 (function () {
@@ -17,6 +18,7 @@
     const WORD = 0.16;           // of the height of a capital: least space between words
     const CLEAR = 3;             // times the space between letters is one between words
     const FAINT = 1.25;          // times the limit is the least darkness of a letter
+    const NARROW = 0.42;         // width of a letter (of its height) below which it is narrow
     const SHEET_MARGIN = 30;    // px, white border of the sheet
     const ROW_GAP = 34;         // px, between two lines on the sheet
 
@@ -212,6 +214,20 @@
         letters.sort(function (a, b) { return a.x0 - b.x0; });
 
         // Chain every letter to the next one on its right.
+        // The side of a frame, the edge of the book or a crease ends the line.
+        const between = function (x0, x1, y, high, t) {
+            if (x1 - x0 < 2) return false;
+            for (let step = -2; step <= 2; step++) {
+                let hit = false;
+                for (let x = Math.round(x0) + 1; x < x1 && !hit; x++) {
+                    const row = Math.round(y + t * (x - x0) + step * high / 5);
+                    const c = row >= 0 && row < h && found.parts[found.label[row * w + x] - 1];
+                    hit = Boolean(c) && c.h > maxHeight && c.h > 2.5 * high;
+                }
+                if (!hit) return false;
+            }
+            return true;
+        };
         const group = letters.map(function (_, i) { return i; });
         const root = function (i) { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
         letters.forEach(function (a, i) {
@@ -226,7 +242,7 @@
                 const d = Math.max(0, gap) + Math.abs(a.v - b.v);
                 if (d < distance) { distance = d; next = j; }
             }
-            if (next >= 0) group[root(next)] = root(i);
+            if (next >= 0 && !between(a.x1, letters[next].x0, a.cy, Math.max(a.h, letters[next].h), slope)) group[root(next)] = root(i);
         });
         const lines = {};
         letters.forEach(function (c, i) { (lines[root(i)] = lines[root(i)] || []).push(c); });
@@ -242,12 +258,26 @@
                 const ratio = b.height / a.height;
                 const inside = gap < 0 && ratio < 1 && off < 0.6 * a.height;   // broken letters
                 if (inside || gap < 3.5 * a.height && off < 0.35 * a.height && ratio < 1.8 && ratio > 0.55) {
+                    const left = a.x0 < b.x0 ? a : b, right = left === a ? b : a;
+                    if (between(left.x1, right.x0, a.base + a.slope * left.x1, a.height, a.slope)) continue;
                     result[i] = measure(a.parts.concat(b.parts), slope);
                     result.splice(j, 1);
                     j = i;
                 }
             }
         }
+        // A thin stroke before or after the text that does not stand on the
+        // line is a crease, a rule or the shadow of an edge, not a letter.
+        const stray = function (line, c) {
+            const off = Math.abs(c.cy - line.slope * c.cx - line.base);
+            return c.w < 0.16 * c.h && (c.h > 1.5 * line.height || off > 0.28 * line.height);
+        };
+        result = result.map(function (line) {
+            const parts = line.parts.slice();
+            while (parts.length > 2 && stray(line, parts[0])) parts.shift();
+            while (parts.length > 2 && stray(line, parts[parts.length - 1])) parts.pop();
+            return parts.length < line.parts.length ? measure(parts, slope) : line;
+        });
         // Dots, commas and accents belong to the line they lie in.
         small.forEach(function (c) {
             result.some(function (line) {
@@ -262,7 +292,7 @@
             return line.parts.length >= 2 && wide > 1.2 * line.height || wide > 3 * line.height;
         });
         result.sort(function (a, b) { return (a.base + a.slope * w / 2) - (b.base + b.slope * w / 2); });
-        result.forEach(function (line) { line.label = found.label; });
+        result.forEach(function (line, i) { line.label = found.label; line.index = i; });
         return result;
     }
 
@@ -332,12 +362,21 @@
         return { columns: columns, spaced: spaced };
     }
 
-    function compose(flat, w, h, lines, letter) {
+    // Tall narrow letters are read badly. Such lines get one more sheet with
+    // letters of the usual shape: compose(..., narrow(lines), letter, 1.8).
+    function narrow(lines) {
+        return lines.filter(function (line) {
+            const tall = line.parts.filter(function (c) { return c.h > 0.6 * line.height; });
+            return line.parts.length >= 6 && median(tall.map(function (c) { return c.w / c.h; })) < NARROW;
+        });
+    }
+
+    function compose(flat, w, h, lines, letter, wider) {
         const plans = lines.map(function (line) {
             const plan = pieces(line);
             plan.line = line;
             plan.scale = letter / line.height;
-            plan.width = plan.columns.reduce(function (sum, c) { return sum + (c.x1 - c.x0 + 1 + c.gap) * plan.scale; }, 0);
+            plan.width = (wider || 1) * plan.columns.reduce(function (sum, c) { return sum + (c.x1 - c.x0 + 1 + c.gap) * plan.scale; }, 0);
             const wide = 2400 / plan.width;
             if (wide < 1) { plan.scale *= wide; plan.width *= wide; }
             return plan;
@@ -358,12 +397,12 @@
             sample.sort(function (a, b) { return a - b; });
             dark = Math.min(140, sample[Math.floor(sample.length * 0.08)] || 0);
 
-            const step = 1 / plan.scale, tests = Math.max(1, Math.round(step));
+            const step = 1 / plan.scale, tests = Math.max(1, Math.round(step)), scaleX = plan.scale * (wider || 1);
             let left = SHEET_MARGIN;
             plan.columns.forEach(function (c) {
-                const pad = Math.min(3, c.gap / 2), count = Math.ceil((c.x1 - c.x0 + 1 + 2 * pad) * plan.scale);
+                const pad = Math.min(3, c.gap / 2), count = Math.ceil((c.x1 - c.x0 + 1 + 2 * pad) * scaleX);
                 for (let ox = 0; ox < count; ox++) {
-                    const sx = c.x0 - pad + ox * step, target = Math.round(left - pad * plan.scale) + ox;
+                    const sx = c.x0 - pad + ox / scaleX, target = Math.round(left - pad * scaleX) + ox;
                     if (target < 0 || target >= width) continue;
                     for (let oy = 0; oy < row; oy++) {
                         const sy = line.base + line.slope * sx + (oy - row / 2) * step;
@@ -376,9 +415,9 @@
                         out[at] = Math.min(out[at], Math.max(0, Math.min(255, v)));
                     }
                 }
-                left += (c.x1 - c.x0 + 1 + c.gap) * plan.scale;
+                left += (c.x1 - c.x0 + 1 + c.gap) * scaleX;
             });
-            rows.push({ y0: top, y1: top + row, line: line });
+            rows.push({ y0: top, y1: top + row, line: line, index: line.index });
 
             function pixel(x, y) {
                 const x0 = Math.floor(x), y0 = Math.floor(y);
@@ -395,7 +434,7 @@
 
     // One result per line from several readings; for each line the reading the
     // recognition is most certain of wins.
-    //   sheets: [{rows, found}] – sheets of the same lines and what was read
+    //   sheets: [{rows, found, doubt}] – sheets of the same lines and what was read
     //   page:   lines read on the photo itself (not on a sheet)
     // found and page: [{text, confidence, box: {x0,y0,x1,y1}}]
     function fuse(lines, sheets, page) {
@@ -420,10 +459,11 @@
                 sheet.rows.forEach(function (row, i) {
                     if (Math.abs(middle(row) - middle(f.box)) < Math.abs(middle(sheet.rows[best]) - middle(f.box))) best = i;
                 });
-                if (parts[best]) parts[best].push(f);
+                if (sheet.rows[best]) parts[sheet.rows[best].index].push(f);
             });
             parts.forEach(function (found, i) {
                 const reading = joined(found);
+                reading.confidence -= sheet.doubt || 0;
                 if (found.length && reading.confidence > result[i].confidence) Object.assign(result[i], reading);
             });
         });
@@ -454,5 +494,5 @@
         return result.filter(function (r) { return r.text; });
     }
 
-    window.CmsPage = { flatten: flatten, findLines: findLines, compose: compose, fuse: fuse };
+    window.CmsPage = { flatten: flatten, findLines: findLines, narrow: narrow, compose: compose, fuse: fuse };
 })();

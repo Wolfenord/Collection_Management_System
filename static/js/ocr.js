@@ -19,6 +19,9 @@
     const PAGE = '3';            // Tesseract page segmentation: whole page
     const BLOCK = '6';           //   … and one block of text (marked area, clean sheet)
     const LETTERS = [26, 48];    // px; heights of the letters on the clean sheets (ocr-page.js)
+    const NARROW_LETTER = 40;    // px; the same on the sheet for tall narrow letters
+    const NARROW_WIDER = 1.8;    // times as wide are the letters on that sheet
+    const NARROW_DOUBT = 5;      // confidence taken off its readings
 
     const MARGIN = 40;           // white border around a marked area
     // Title pages put small words on a line of their own; picking the lines
@@ -163,7 +166,7 @@
             });
         }
 
-        // The whole page is read three times: twice from clean sheets with
+        // The whole page is read three times (tall narrow letters once more): twice from clean sheets with
         // straight lines and letters of one size, once as it is. The first
         // sheet also tells the language, unless it was chosen.
         async function readPage(isCurrent) {
@@ -171,10 +174,12 @@
             const w = prepared.width, h = prepared.height;
             const rows = window.CmsPage.findLines(flat, w, h), few = rows.length < 3;
             const sheets = few ? [] : LETTERS.map(function (letter) { return window.CmsPage.compose(flat, w, h, rows, letter); });
+            const slim = few ? [] : window.CmsPage.narrow(rows);
+            const slimSheet = slim.length && window.CmsPage.compose(flat, w, h, slim, NARROW_LETTER, NARROW_WIDER);
             const pictures = sheets.map(function (sheet) { return canvasOf(sheet.data, sheet.width, sheet.height); });
             const readFirst = function (models) { return few ? read(models, prepared, PAGE) : read(models, pictures[0], BLOCK); };
             let step = 0, first = null;
-            const next = function () { step++; progress(step, Math.max(step, few ? 1 : LETTERS.length + 1)); };
+            const next = function () { step++; progress(step, Math.max(step, few ? 1 : LETTERS.length + (slimSheet ? 2 : 1))); };
 
             if (!languageBox.value) {
                 next();
@@ -211,6 +216,12 @@
                 }
                 if (pass.behind) continue;
                 if (!isCurrent()) return [];
+                if (slimSheet) {
+                    next();
+                    const found = await read(pass.models, canvasOf(slimSheet.data, slimSheet.width, slimSheet.height), BLOCK);
+                    readings.push({ rows: slimSheet.rows, found: found, doubt: NARROW_DOUBT });
+                    if (!isCurrent()) return [];
+                }
                 next();
                 page = await read(pass.models, prepared, PAGE);
             }
@@ -242,10 +253,13 @@
             }).then(function (result) {
                 if (current !== run) return;
                 const found = result.filter(function (line) {
+                    // A crease or a piece of the frame beside the text: "| Title =".
+                    line.text = line.text.replace(/^(?:[^\p{L}\p{N}\s&]+\s+)+|(?:\s+[^\p{L}\p{N}\s&]+)+$/gu, '');
                     // Ornaments and stains come out as a few odd characters. In
                     // a marked area there is text, however hard it is to read.
                     const letters = (line.text.match(/[\p{L}\p{N}]/gu) || []).length;
-                    return letters >= 2 && letters >= line.text.length * 0.5 && (area || line.confidence >= 30);
+                    return letters >= 2 && letters >= line.text.length * 0.5 &&
+                        (area || line.confidence >= (letters > 3 ? 30 : 72));
                 });
                 found.forEach(function (line) { line.on = Boolean(area); });
                 if (area) {

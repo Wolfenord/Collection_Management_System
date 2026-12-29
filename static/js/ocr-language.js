@@ -65,7 +65,7 @@
         let best = '', most = 2;
         Object.keys(readings).forEach(function (language) {
             const value = strength(readings[language], language);
-            if (value >= most && value > 0.7 * latin) { most = value; best = language; }
+            if (value >= most && value > latin) { most = value; best = language; }
         });
         return best;
     }

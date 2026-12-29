@@ -85,6 +85,29 @@ class AnalyseTests(SimpleTestCase):
         self.check(HUXLEY, title='Welt-Wohin?', authors='Aldous Huxley', editor=None, publisher='Insel-Verlag',
                    place='Leipzig')
 
+    def test_catalogue_of_a_company(self):
+        def lines(company, post_box):
+            return page(
+                ('Nr. 9.', 30), ('Ausgabe 1927.', 30), ('Wichtiges Handbuch', 79), ('zu', 20), ('Kostenanschlägen', 78),
+                ('für', 26), ('Gas-, Wasser-, Dampfleitungen,', 41), ('Abwässeranlagen', 42), (company, 115, 51),
+                ('Röhrengroßhändlung', 44), ('Erfurt', 83), (post_box, 27, 75),
+                ('Telefon: 5404, 3405, 5406, 3409,', 27, 81))
+        for company, post_box in (('H. Otto Spangenberg, Gd. m. h. H.', 'Postfach 247'),
+                                  ('fl. Otto Spangenberg,<.m.b.H.', 'Donlach 247'),
+                                  ('H. Otto Spangenberg G.m.b.H.', 'Dosttach 247')):
+            with self.subTest(company=company):
+                self.check(lines(company, post_box), publisher='H. Otto Spangenberg, G.m.b.H.', place='Erfurt', year='1927',
+                           edition='Ausgabe 1927', volume='Nr. 9', authors=None, subtitle=None,
+                           title='Wichtiges Handbuch zu Kostenanschlägen für Gas-, Wasser-, Dampfleitungen, Abwässeranlagen')
+
+    def test_company_above_its_trade(self):
+        self.check(page(('Preisbuch', 80), ('für Installateure', 40), ('fl. Otto Spangenberg, em. u. n.', 115, 51), ('Röhrengroßhändlung', 44), ('Erfurt', 83)),
+                   publisher='H. Otto Spangenberg', place='Erfurt', title='Preisbuch für Installateure', authors=None)
+
+    def test_year_of_the_imprint_wins_over_that_of_the_edition(self):
+        self.check(page(('Ausgabe 1927', 20), ('Adreßbuch der Stadt', 60), ('Erfurt', 25), ('Verlag von Karl Villaret', 20), ('1926', 20)),
+                   year='1926', edition='Ausgabe 1927')
+
     def test_english(self):
         self.check(page(
             ('THE HISTORY', 51), ('OF THE', 20), ('AMERICAN INDIANS', 60), ('BY', 12), ('JAMES ADAIR, Esq.', 26),
