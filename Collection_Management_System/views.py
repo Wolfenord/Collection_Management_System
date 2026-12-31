@@ -10,7 +10,7 @@ import os
 import re
 import uuid
 from datetime import date, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote_plus, urlencode
 
 from django.http import (FileResponse, HttpResponse, HttpResponseBadRequest, JsonResponse,
                          QueryDict)
@@ -1057,7 +1057,9 @@ def item_create(request, pk):
                 # The location usually stays the same while working along a shelf.
                 keep = {'item_type': item.item_type_id or ''}
                 keep.update((key, (item.values or {}).get(key)) for key in LOCATION_KEYS)
-                keep = {key: value for key, value in keep.items() if value}
+                # It travels in the URL, which web servers cut off at about 4 KB.
+                keep = {key: value for key, value in keep.items()
+                        if value and len(quote_plus(str(value))) <= 1500}
                 url = reverse('item_create', args=[collection.pk])
                 return redirect(f'{url}?{urlencode(keep)}' if keep else url)
             messages.success(request, _('„%(item)s“ hinzugefügt.') % {'item': item})
@@ -1166,9 +1168,9 @@ def item_lend(request, pk, item_pk):
         messages.error(request, _('Dieser Gegenstand ist bereits verliehen.'))
     else:
         loan = Loan.objects.create(
-            item=item, borrower=borrower[:120], due_at=due_at,
-            borrower_contact=(request.POST.get('borrower_contact') or '').strip()[:300],
-            note=(request.POST.get('note') or '').strip()[:255],
+            item=item, borrower=borrower, due_at=due_at,
+            borrower_contact=(request.POST.get('borrower_contact') or '').strip(),
+            note=(request.POST.get('note') or '').strip(),
             created_by=request.user)
         logger.info('Item %s lent to "%s" by %s', item.pk, loan.borrower, _who(request))
         # "Leihvertrag erstellen" ticked → jump straight to the printable PDF.
@@ -1708,7 +1710,7 @@ def collection_export(request, pk):
     items = filter_form.apply(collection.items.select_related('item_type'))
 
     data = export.build_workbook(collection, items, fields, request.build_absolute_uri)
-    filename = f"{slugify(collection.name) or 'export'}.xlsx"
+    filename = f"{slugify(collection.name)[:100] or 'export'}.xlsx"
     response = HttpResponse(
         data, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
@@ -1728,7 +1730,7 @@ def collection_backup(request, pk):
         return HttpResponse(_('Zu viele Sicherungs-Anfragen. Bitte versuche es später erneut.'),
                             status=429, content_type='text/plain; charset=utf-8')
     buffer = export.build_backup_zip(collection, request.build_absolute_uri)
-    filename = (f"sicherung-{slugify(collection.name) or 'sammlung'}-"
+    filename = (f"sicherung-{slugify(collection.name)[:100] or 'sammlung'}-"
                 f"{timezone.localdate().isoformat()}.zip")
     return FileResponse(buffer, as_attachment=True, filename=filename,
                         content_type='application/zip')
@@ -1784,7 +1786,7 @@ def collection_labels(request, pk):
         items, request.build_absolute_uri,
         lambda item: reverse('item_detail', args=[collection.pk, item.pk]),
     )
-    filename = f"etiketten-{slugify(collection.name) or 'labels'}.pdf"
+    filename = f"etiketten-{slugify(collection.name)[:100] or 'labels'}.pdf"
     response = HttpResponse(pdf, content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
     return response

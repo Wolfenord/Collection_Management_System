@@ -355,3 +355,44 @@ class SafetyTests(UsabilityTestCase):
         form = SiteSettingsForm()
         shown = [field.name for group in form.groups() for field in group['fields']]
         self.assertCountEqual(shown, form.fields)
+
+
+class LongTextTests(UsabilityTestCase):
+    """Text has no length limit, and a rejected form says so where it is seen."""
+
+    def setUp(self):
+        super().setUp()
+        self.create_url = reverse('item_create', args=[self.books.pk])
+
+    def test_long_texts_are_saved_completely(self):
+        add_field(self.books, 'isbn13', 'ISBN-13', FieldType.ISBN, 6)
+        add_field(self.books, 'ean', 'EAN', FieldType.BARCODE, 7)
+        long = {'titel': 'T' * 5000, 'autor': 'Michael Ende, ' * 500 + 'Ende',
+                'isbn13': '978-3-522-20210-3 (gebunden)', 'ean': '4' * 100}
+        resp = self.client.post(self.create_url, {**long, 'save_and_new': '1'})
+        self.assertRedirects(resp, self.create_url)
+        values = Item.objects.get().values
+        self.assertEqual({key: values[key] for key in long}, long)
+        self.assertNotContains(self.client.get(self.create_url), 'maxlength')
+
+    def test_long_location_does_not_break_the_next_form(self):
+        resp = self.client.post(self.create_url,
+                                {'titel': 'Momo', 'ort': 'Ö' * 3000, 'save_and_new': '1'})
+        self.assertRedirects(resp, self.create_url)
+        self.assertEqual(Item.objects.get().values['ort'], 'Ö' * 3000)
+
+    def test_rejected_form_lists_the_fields_at_the_top(self):
+        resp = self.client.post(self.create_url, {'autor': 'Ende', 'save_and_new': '1'})
+        self.assertContains(resp, 'Noch nicht gespeichert.')
+        self.assertContains(resp, '<a href="#id_titel" class="alert-link">Titel</a>', html=True)
+        self.assertNotContains(self.client.get(self.create_url), 'Noch nicht gespeichert.')
+
+    def test_long_loan_details_and_agreement(self):
+        item = self.add_item(titel='Momo ' * 1000)
+        self.client.post(reverse('item_lend', args=[self.books.pk, item.pk]),
+                         {'borrower': 'P' * 500, 'borrower_contact': 'Weg 1 ' * 200, 'note': 'x' * 9000})
+        loan = item.loans.get()
+        self.assertEqual((len(loan.borrower), len(loan.note)), (500, 9000))
+        resp = self.client.get(reverse('item_loan_agreement', args=[self.books.pk, item.pk, loan.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertGreater(resp.content.count(b'/Type /Page\n'), 1)

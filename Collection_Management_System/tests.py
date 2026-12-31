@@ -2368,7 +2368,7 @@ class MediaProviderTests(TestCase):
             data = lookup_providers.get_provider('upcitemdb').fetch('0885909950805')
         self.assertEqual(data['title'], 'Apple iPhone')
         self.assertEqual(data['brand'], 'Apple')
-        self.assertEqual(len(data['description']), 600)
+        self.assertEqual(len(data['description']), 700)
         self.assertNotIn('cover_url', data)  # merchant image hosts are untrusted
 
     def test_chain_for_music_and_availability_gating(self):

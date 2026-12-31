@@ -4,7 +4,7 @@
 {% endif %}
 {% for field in form %}
     {% if field.field.widget.allow_multiple_selected and field.field.widget.input_type == 'checkbox' %}
-    <fieldset class="mb-3 field-wide">
+    <fieldset class="mb-3 field-wide" id="{{ field.auto_id }}">
         <legend class="form-label fs-6">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</legend>
         <div class="check-list">{% for option in field %}<label for="{{ option.id_for_label }}">{{ option.tag }} {{ option.choice_label }}</label>{% endfor %}</div>
         {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}

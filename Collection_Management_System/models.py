@@ -119,7 +119,7 @@ class Collection(TimeStampedModel):
         on_delete=models.CASCADE,
         related_name='collections',
     )
-    name = models.CharField(_('Name'), max_length=200)
+    name = models.TextField(_('Name'))
     description = models.TextField(_('Beschreibung'), blank=True)
     # The collection's *media kind* (see ``lookup_providers.MEDIA_KINDS``):
     # decides which external databases the auto-fill queries (books → DNB/
@@ -191,9 +191,9 @@ class FieldDefinition(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     collection = models.ForeignKey(Collection, on_delete=models.CASCADE, related_name='fields')
     key = models.SlugField(_('Schlüssel'), max_length=80)  # stable id used in Item.values
-    label = models.CharField(_('Bezeichnung'), max_length=150)
+    label = models.TextField(_('Bezeichnung'))
     field_type = models.CharField(_('Typ'), max_length=20, choices=FieldType.choices, default=FieldType.TEXT)
-    help_text = models.CharField(_('Hilfetext'), max_length=300, blank=True)
+    help_text = models.TextField(_('Hilfetext'), blank=True)
     required = models.BooleanField(_('Pflichtfeld'), default=False)
     order = models.PositiveIntegerField(default=0)
     is_system = models.BooleanField(default=False)  # seeded default field (still removable)
@@ -401,13 +401,13 @@ class Loan(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name='loans')
-    borrower = models.CharField(_('Verliehen an'), max_length=120)
+    borrower = models.TextField(_('Verliehen an'))
     # Optional contact/address of the borrower — used to complete the printable
     # loan agreement (Leihvertrag). Free text: address, e-mail and/or phone.
-    borrower_contact = models.CharField(_('Kontakt / Anschrift'), max_length=300, blank=True)
+    borrower_contact = models.TextField(_('Kontakt / Anschrift'), blank=True)
     lent_at = models.DateField(_('Verliehen am'), default=timezone.localdate)
     due_at = models.DateField(_('Rückgabe bis'), null=True, blank=True)
-    note = models.CharField(_('Notiz'), max_length=255, blank=True)
+    note = models.TextField(_('Notiz'), blank=True)
     returned_at = models.DateField(_('Zurückgegeben am'), null=True, blank=True)
     # When the last overdue reminder e-mail went out (see send_loan_reminders).
     reminder_sent_at = models.DateTimeField(_('Erinnerung gesendet am'), null=True, blank=True)
