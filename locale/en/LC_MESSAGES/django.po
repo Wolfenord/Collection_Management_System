@@ -4339,3 +4339,12 @@ msgstr "Hebrew"
 #: templates/collections/_ocr_modal.html
 msgid "Liest auch Frakturschrift und Titelseiten auf Englisch, Französisch, Latein, Russisch, Griechisch und Hebräisch. Der Text wird auf deinem Gerät erkannt, das Foto wird dafür nicht hochgeladen."
 msgstr "Also reads Fraktur (blackletter) and title pages in English, French, Latin, Russian, Greek and Hebrew. The text is recognised on your device; the photo is not uploaded for this."
+
+msgid "Noch nicht gespeichert."
+msgstr "Not saved yet."
+
+msgid "Bitte diese Felder prüfen:"
+msgstr "Please check these fields:"
+
+msgid "Ausgewählte Bilder und Dateien bitte noch einmal auswählen."
+msgstr "Please select pictures and files again."

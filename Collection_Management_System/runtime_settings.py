@@ -154,7 +154,7 @@ REGISTRY: dict[str, SettingDef] = {
             label=_('Ankündigungsbanner'),
             help_text=_('Wird auf jeder Seite oben angezeigt, z. B. für Wartungshinweise. '
                         'Leer = kein Banner.'),
-            kind='str', default='', max_length=500,
+            kind='str', default='',
         ),
         SettingDef(
             key='announcement_style',
@@ -178,7 +178,7 @@ REGISTRY: dict[str, SettingDef] = {
             key='upload_allowed_extensions',
             label=_('Erlaubte Dateiendungen'),
             help_text=_('Kommagetrennt, z. B. „pdf, jpg, png“. Leer = alle Endungen erlaubt.'),
-            kind='str', default='', max_length=300,
+            kind='str', default='',
         ),
         SettingDef(
             key='default_currency',
@@ -269,13 +269,13 @@ REGISTRY: dict[str, SettingDef] = {
             label=_('Impressum: Betreiber'),
             help_text=_('Name des Betreibers/Verantwortlichen für Impressum und '
                         'Datenschutzerklärung.'),
-            kind='str', default='', max_length=200,
+            kind='str', default='',
         ),
         SettingDef(
             key='legal_address',
             label=_('Impressum: Anschrift'),
             help_text=_('Postanschrift des Betreibers (mehrzeilig möglich).'),
-            kind='str', default='', max_length=500, multiline=True,
+            kind='str', default='', multiline=True,
         ),
         SettingDef(
             key='legal_email',

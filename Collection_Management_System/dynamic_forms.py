@@ -25,6 +25,7 @@ from .models import FieldDefinition, FieldType, Item, ItemAsset, title_key
 FILE_TYPES = {FieldType.IMAGE, FieldType.FILE}
 NUMERIC_TYPES = {FieldType.NUMBER, FieldType.YEAR, FieldType.DECIMAL, FieldType.PRICE}
 ITEM_TYPE_KEY = '__item_type'
+MAX_SUGGESTION_LENGTH = 200  # longer values are no use in a drop-down
 
 
 class _UploadedFile:
@@ -112,12 +113,10 @@ def build_form_field(fd, *, required: bool) -> forms.Field:
         return forms.ChoiceField(choices=[('', '---------')] + choices,
                                  widget=forms.Select(attrs={'class': 'form-select'}), **common)
     if t == FieldType.ISBN:
-        return forms.CharField(max_length=20,
-                               widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '978-…',
-                                                             'data-scan': 'isbn'}), **common)
+        return forms.CharField(widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '978-…',
+                                                              'data-scan': 'isbn'}), **common)
     if t == FieldType.BARCODE:
-        return forms.CharField(max_length=64,
-                               widget=forms.TextInput(attrs={'class': 'form-control', 'data-scan': 'barcode'}), **common)
+        return forms.CharField(widget=forms.TextInput(attrs={'class': 'form-control', 'data-scan': 'barcode'}), **common)
     if t == FieldType.URL:
         return forms.URLField(widget=forms.URLInput(attrs={'class': 'form-control'}), **common)
     if t == FieldType.EMAIL:
@@ -130,9 +129,9 @@ def build_form_field(fd, *, required: bool) -> forms.Field:
         return forms.FileField(widget=UploadInput(attrs={'class': 'form-control',
                                                         'data-capture': 'file'}), **common)
 
-    # Default: short text.
-    return forms.CharField(max_length=cfg.get('max_length') or 255,
-                           widget=forms.TextInput(attrs={'class': 'form-control'}), **common)
+    # Default: single-line text. Text fields deliberately have no length limit:
+    # auto-fill and title pages deliver long authors, titles and ISBN lists.
+    return forms.CharField(widget=forms.TextInput(attrs={'class': 'form-control'}), **common)
 
 
 def _is_blank(value) -> bool:
@@ -221,7 +220,7 @@ class DynamicItemForm(forms.Form):
         for values in self.collection.items.values_list('values', flat=True)[:1000]:
             for key in keys:
                 value = (values or {}).get(key)
-                if isinstance(value, str) and value and len(seen[key]) < 100:
+                if isinstance(value, str) and 0 < len(value) <= MAX_SUGGESTION_LENGTH and len(seen[key]) < 100:
                     seen[key].setdefault(value)
         suggestions = {}
         for key, values in seen.items():

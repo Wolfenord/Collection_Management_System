@@ -831,9 +831,9 @@ def _title(body: list[_Line], persons: list[tuple[int, str]], put) -> None:
     title = _drop_stop(_normal_case(title, title=True))
     if title[:1].islower():
         title = title[0].upper() + title[1:]
-    put('title', title[:250], main)
+    put('title', title, main)
     if rest:
-        put('subtitle', _drop_stop(_normal_case(_tidy(_join([line.text for line in rest])), title=True))[:400], rest)
+        put('subtitle', _drop_stop(_normal_case(_tidy(_join([line.text for line in rest])), title=True)), rest)
 
 
 def _split_title(block: list[_Line]) -> tuple[list[_Line], list[_Line]]:
@@ -958,7 +958,7 @@ def compare(facts: dict, page_text: str, records: list[dict], oldest: list[dict]
                 return len(wanted) > 1 and found >= 0.8 * len(wanted)
             best = max((text for text in candidates if len(text) <= 200 and on_page(text)), key=len, default='')
         if best and _alike(best, value('title')) < 1:
-            use('title', best[:250], corrected=True)
+            use('title', best, corrected=True)
 
     # Author: the full name instead of "B. Langenbeck", spelled as on the page.
     year = value('year')

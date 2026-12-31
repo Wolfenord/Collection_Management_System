@@ -414,6 +414,7 @@ code { color: var(--cms-muted); }
 .item-card-body { padding: 0.7rem 0.8rem 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; flex: 1; }
 .item-card-title { font-weight: 600; line-height: 1.3; color: var(--cms-ink); text-decoration: none; overflow-wrap: anywhere; }
 .item-card-meta { font-size: 0.85rem; color: var(--cms-muted); }
+.item-card-title, .item-card-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .item-card-foot { margin-top: auto; padding-top: 0.4rem; display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; }
 .item-card-check { position: absolute; top: 0.5rem; left: 0.5rem; z-index: 2; display: none; padding: 0.4rem; border-radius: 9px; background: var(--cms-surface); line-height: 1; }
 .item-card-check .form-check-input { width: 1.35rem; height: 1.35rem; margin: 0; }
@@ -492,6 +493,8 @@ code { color: var(--cms-muted); }
 .gallery img { width: 100%; height: 104px; object-fit: cover; border-radius: 10px; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; }
 .field-grid > .field-wide { grid-column: 1 / -1; }
+/* Links in the error summary: keep the field clear of the sticky top bar. */
+.field-grid [id] { scroll-margin-top: 7rem; }
 .form-actions {
     position: sticky;
     bottom: 0;

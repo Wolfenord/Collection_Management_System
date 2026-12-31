@@ -24,6 +24,17 @@
             </div>
             <form method="post" enctype="multipart/form-data" novalidate id="itemForm">
                 {% csrf_token %}
+                {% if form.errors %}
+                <div class="alert alert-danger" role="alert" id="formErrors" tabindex="-1">
+                    <strong>{% trans "Noch nicht gespeichert." %}</strong> {% trans "Bitte diese Felder prüfen:" %}
+                    <ul class="mb-0">
+                        {% for field in form %}{% if field.errors %}
+                        <li><a href="#{{ field.id_for_label|default:field.auto_id }}" class="alert-link">{{ field.label }}</a>: {{ field.errors|join:" " }}</li>
+                        {% endif %}{% endfor %}
+                    </ul>
+                    {% if form.files %}<div class="mt-2">{% trans "Ausgewählte Bilder und Dateien bitte noch einmal auswählen." %}</div>{% endif %}
+                </div>
+                {% endif %}
                 {% if lookup_search_url or lookup_url %}
                 <div id="autofill" data-lookup-url="{{ lookup_url }}"
                      data-search-url="{{ lookup_search_url }}"

@@ -893,7 +893,7 @@ def _search_rawg(query: str) -> list[dict]:
             'title': entry.get('name'),
             'published': entry.get('released'),
             'year': _year_from(entry.get('released')),
-            'platform': ', '.join(p for p in platforms if p)[:150],
+            'platform': ', '.join(p for p in platforms if p),
             'categories': ', '.join(g for g in genres if g),
             'cover_url': entry.get('background_image'),
         }))
@@ -1048,7 +1048,7 @@ def _fetch_upcitemdb(query: str) -> dict:
     return _clean({
         'title': entry.get('title'),
         'brand': entry.get('brand'),
-        'description': (entry.get('description') or '')[:600] or None,
+        'description': entry.get('description') or None,
         'categories': entry.get('category'),
         'ean': entry.get('ean') or code,
     })

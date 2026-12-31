@@ -97,7 +97,7 @@ def _clean_config(field_type: str, config) -> dict:
     cleaned: dict = {}
     choices = config.get('choices')
     if isinstance(choices, list):
-        cleaned['choices'] = [str(c)[:200] for c in choices[:200]]
+        cleaned['choices'] = [str(c) for c in choices[:200]]
     attribute = config.get('lookup_attribute')
     if isinstance(attribute, str) and attribute in VALID_ATTRIBUTES:
         cleaned['lookup_attribute'] = attribute
@@ -131,7 +131,7 @@ def _restore_fields(collection: Collection, raw_fields) -> dict[str, FieldDefini
             continue
         fields[key] = FieldDefinition.objects.create(
             collection=collection, key=key,
-            label=str(entry.get('label') or key)[:150],
+            label=str(entry.get('label') or key),
             field_type=field_type,
             required=bool(entry.get('required')),
             order=order,
@@ -181,7 +181,7 @@ def restore_backup(uploaded_file, owner) -> tuple[Collection, dict]:
             kind = data.get('media_kind')
             collection = Collection.objects.create(
                 owner=owner,
-                name=str(data.get('name') or _('Wiederhergestellte Sammlung'))[:200],
+                name=str(data.get('name') or _('Wiederhergestellte Sammlung')),
                 description=str(data.get('description') or ''),
                 lookup_provider=kind if kind in VALID_MEDIA_KINDS else '',
             )
@@ -271,7 +271,7 @@ def restore_backup(uploaded_file, owner) -> tuple[Collection, dict]:
                 for loan in entry.get('loans') or []:
                     if not isinstance(loan, dict):
                         continue
-                    borrower = str(loan.get('borrower') or '').strip()[:120]
+                    borrower = str(loan.get('borrower') or '').strip()
                     lent_at = _parse_date(loan.get('lent_at'))
                     if not borrower or not lent_at:
                         continue
@@ -279,7 +279,7 @@ def restore_backup(uploaded_file, owner) -> tuple[Collection, dict]:
                         item=item, borrower=borrower, lent_at=lent_at,
                         due_at=_parse_date(loan.get('due_at')),
                         returned_at=_parse_date(loan.get('returned_at')),
-                        note=str(loan.get('note') or '')[:255],
+                        note=str(loan.get('note') or ''),
                         created_by=owner,
                     )
 

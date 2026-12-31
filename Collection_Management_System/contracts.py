@@ -1,6 +1,6 @@
 """Printable loan agreement (Leihvertrag) as a PDF for a single loan.
 
-A simple, self-contained one-page contract: parties (lender from the site's
+A simple, self-contained contract (one page unless the texts are long): parties (lender from the site's
 legal settings, borrower from the loan), the loaned object, the agreed dates,
 standard conditions and signature lines. Rendered with reportlab like the QR
 label sheets (see :mod:`labels`) — no extra dependency.
@@ -37,22 +37,30 @@ class _Writer:
     def space(self, factor: float = 1.0) -> None:
         self.y -= LINE * factor
 
+    def ensure(self, height: float) -> None:
+        """Continue on a new page when less than ``height`` is left."""
+        if self.y - height < MARGIN:
+            self.c.showPage()
+            self.y = self.height - MARGIN
+
     def heading(self, text: str, size: int = 16) -> None:
         self.c.setFont('Helvetica-Bold', size)
         self.c.drawString(self.x, self.y, text)
         self.space(1.4)
 
     def label(self, text: str) -> None:
+        self.ensure(2 * LINE)  # never leave a label alone at the bottom
         self.c.setFont('Helvetica-Bold', 10)
         self.c.drawString(self.x, self.y, text)
         self.space()
 
     def paragraph(self, text: str, size: int = 10, bold: bool = False, indent: float = 0) -> None:
         font = 'Helvetica-Bold' if bold else 'Helvetica'
-        self.c.setFont(font, size)
         max_width = self.right - self.x - indent
         for raw_line in (text or '').split('\n'):
             for line in _wrap(raw_line, font, size, max_width):
+                self.ensure(0)
+                self.c.setFont(font, size)  # a new page resets the font
                 self.c.drawString(self.x + indent, self.y, line)
                 self.space()
 
@@ -65,6 +73,7 @@ class _Writer:
     def signatures(self, left: str, right: str) -> None:
         mid = self.x + (self.right - self.x) / 2
         gap = 8 * mm
+        self.ensure(5 * LINE)
         self.space(3)
         self.c.setStrokeGray(0.4)
         self.c.line(self.x, self.y, mid - gap, self.y)
@@ -79,7 +88,15 @@ class _Writer:
 def _wrap(text: str, font: str, size: int, max_width: float) -> list[str]:
     if not text:
         return ['']
-    words = text.split(' ')
+    words = []
+    for word in text.split(' '):
+        while stringWidth(word, font, size) > max_width:  # e.g. a long URL
+            end = len(word) - 1
+            while end > 1 and stringWidth(word[:end], font, size) > max_width:
+                end = min(end - 1, int(end * max_width / stringWidth(word[:end], font, size)) + 1)
+            words.append(word[:end])
+            word = word[end:]
+        words.append(word)
     lines, current = [], ''
     for word in words:
         trial = f'{current} {word}'.strip()
@@ -108,7 +125,7 @@ def _lender_lines() -> list[str]:
 
 
 def build_loan_agreement_pdf(collection, item, loan) -> bytes:
-    """Render a one-page Leihvertrag PDF for ``loan`` and return the bytes."""
+    """Render the Leihvertrag PDF for ``loan`` and return the bytes."""
     buf = BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle(_('Leihvertrag'))

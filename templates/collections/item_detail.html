@@ -170,7 +170,7 @@
         <div class="modal-body">
             <div class="mb-3">
                 <label class="form-label" for="lendBorrower">{% trans "An wen verleihen?" %}</label>
-                <input type="text" class="form-control" name="borrower" id="lendBorrower" list="borrowers" maxlength="120" autocomplete="off" required>
+                <input type="text" class="form-control" name="borrower" id="lendBorrower" list="borrowers" autocomplete="off" required>
                 <datalist id="borrowers">{% for name, contact in borrowers.items %}<option value="{{ name }}" data-contact="{{ contact }}"></option>{% endfor %}</datalist>
             </div>
             <div class="mb-3">
@@ -181,9 +181,9 @@
                 <summary>{% trans "Kontakt, Notiz und Leihvertrag" %}</summary>
                 <div class="more-body">
                     <label class="form-label" for="lendContact">{% trans "Kontakt / Anschrift (für Leihvertrag, optional)" %}</label>
-                    <input type="text" class="form-control mb-3" name="borrower_contact" id="lendContact" maxlength="300">
+                    <input type="text" class="form-control mb-3" name="borrower_contact" id="lendContact">
                     <label class="form-label" for="lendNote">{% trans "Notiz (optional)" %}</label>
-                    <input type="text" class="form-control mb-3" name="note" id="lendNote" maxlength="255">
+                    <input type="text" class="form-control mb-3" name="note" id="lendNote">
                     <div class="form-check">
                         <input type="checkbox" class="form-check-input" name="make_agreement" value="1" id="makeAgreement">
                         <label class="form-check-label" for="makeAgreement">{% trans "Leihvertrag als PDF erstellen" %}</label>
